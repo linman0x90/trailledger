@@ -6,6 +6,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { COLORS } from '@/constants/colors';
 import { finishSignIn } from '@/lib/google-sign-in';
 import { supabase } from '@/lib/supabase';
+import { errorMessage } from '@/lib/error-message';
 
 /**
  * Landing spot for trailledger://auth/callback. Usually the in-app browser
@@ -23,7 +24,7 @@ export default function AuthCallbackScreen() {
       if (!data.session && url) await finishSignIn(url);
     })()
       .then(() => !cancelled && setState('done'))
-      .catch((e) => !cancelled && setState(e instanceof Error ? e.message : String(e)));
+      .catch((e) => !cancelled && setState(errorMessage(e)));
     return () => {
       cancelled = true;
     };

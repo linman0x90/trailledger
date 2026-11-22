@@ -5,6 +5,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, 
 import { Avatar } from '@/components/avatar';
 import { COLORS } from '@/constants/colors';
 import { useAuth } from '@/lib/auth';
+import { errorMessage } from '@/lib/error-message';
 
 /** Sign in with Google, or (when signed in) change your display name and sign out. */
 export default function AccountScreen() {
@@ -31,7 +32,7 @@ function SignedOut() {
     try {
       await signInWithGoogle();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -79,7 +80,7 @@ function SignedIn() {
       setName(null);
       setMessage('Saved.');
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : String(e));
+      setMessage(errorMessage(e));
     } finally {
       setSaving(false);
     }

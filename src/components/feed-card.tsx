@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { COLORS } from '@/constants/colors';
 import type { FeedItem, FeedPhoto, NoteKind } from '@/lib/community';
 import { formatDistance, formatElevation } from '@/lib/geo';
+import { describeWork } from '@/lib/work-types';
 import { formatDay, timeAgo } from '@/lib/time';
 
 import { Avatar } from './avatar';
@@ -28,17 +29,6 @@ const NOTE_VERB: Record<NoteKind, string> = {
   wildlife: 'spotted wildlife',
   water: 'noted a water source',
   viewpoint: 'shared a viewpoint',
-};
-
-const WORK_LABEL: Record<string, string> = {
-  brushing: 'brushing',
-  blowdown: 'cleared blowdown',
-  tread: 'tread repair',
-  drainage: 'drainage',
-  signage: 'signs',
-  bridge: 'bridge work',
-  litter: 'litter pickup',
-  other: 'other work',
 };
 
 function headline(item: FeedItem): string {
@@ -65,7 +55,7 @@ function summary(item: FeedItem): string | null {
     return parts.join(' · ');
   }
   if (item.kind === 'maintenance') {
-    const parts = [(d.work_types ?? []).map((w) => WORK_LABEL[w] ?? w).join(', ') || 'Trail work'];
+    const parts = [describeWork(d.work_types ?? [])];
     if (d.hours) parts.push(`${d.hours} hr`);
     if (d.performed_on) parts.push(formatDay(d.performed_on));
     return parts.join(' · ');
@@ -93,7 +83,7 @@ export function FeedCard({ item, now, viewerId, onThanks, hideTrail = false }: P
   const photos: FeedPhoto[] =
     item.kind === 'photo' && item.details.storage_path
       ? [{ storage_path: item.details.storage_path, width: item.details.width ?? null, height: item.details.height ?? null, url: item.details.url }]
-      : item.kind === 'note'
+      : item.kind === 'note' || item.kind === 'maintenance'
         ? (item.details.photos ?? [])
         : [];
   const resolved = item.kind === 'note' && item.details.resolved;

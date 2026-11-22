@@ -2,6 +2,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 
 import { FEED_PAGE_SIZE, fetchFeed, setThanks, type FeedItem } from './community';
+import { errorMessage } from './error-message';
 
 /**
  * Community activity, newest first. Refreshes when the screen comes into
@@ -24,7 +25,7 @@ export function useFeed(trailId?: string) {
       setHasMore(page.length === FEED_PAGE_SIZE);
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not load recent activity.');
+      setError(errorMessage(e, 'Could not load recent activity.'));
       setItems((current) => current ?? []);
     } finally {
       setFetchedAt(Date.now());

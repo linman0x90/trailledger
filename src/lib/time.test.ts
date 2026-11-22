@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { formatDay, timeAgo } from './time.ts';
+import { addDays, formatDay, localDay, timeAgo } from './time.ts';
 
 const NOW = Date.parse('2026-11-22T12:00:00Z');
 const ago = (seconds: number) => new Date(NOW - seconds * 1000).toISOString();
@@ -27,5 +27,17 @@ describe('timeAgo', () => {
 describe('formatDay', () => {
   it('keeps the calendar day regardless of timezone', () => {
     assert.match(formatDay('2026-11-20'), /20/);
+  });
+});
+
+describe('localDay and addDays', () => {
+  it('formats the local calendar day', () => {
+    assert.equal(localDay(new Date(2026, 0, 5, 23, 30)), '2026-01-05');
+  });
+
+  it('crosses month and year ends', () => {
+    assert.equal(addDays('2026-03-01', -1), '2026-02-28');
+    assert.equal(addDays('2026-12-31', 1), '2027-01-01');
+    assert.equal(addDays('2026-11-22', 0), '2026-11-22');
   });
 });

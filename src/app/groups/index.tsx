@@ -6,6 +6,7 @@ import { COLORS } from '@/constants/colors';
 import { useAuth } from '@/lib/auth';
 import { createGroup, fetchGroups, isMember, isOwner, removeMember, requestToJoin, type Group } from '@/lib/groups';
 import { useLoader } from '@/lib/use-loader';
+import { errorMessage } from '@/lib/error-message';
 
 /** Your groups, requests you've sent, other groups to join, and starting a new one. */
 export default function GroupsScreen() {
@@ -43,7 +44,7 @@ export default function GroupsScreen() {
       await action();
       await reload();
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : String(e));
+      setMessage(errorMessage(e));
     } finally {
       setBusy(null);
     }

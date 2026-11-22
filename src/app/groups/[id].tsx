@@ -25,6 +25,7 @@ import {
 import { shareLink } from '@/lib/share-link';
 import { timeAgo } from '@/lib/time';
 import { useLoader } from '@/lib/use-loader';
+import { errorMessage } from '@/lib/error-message';
 
 /** One group: join requests (owners), members, its trails, and invite link. Invite links open here. */
 export default function GroupScreen() {
@@ -89,7 +90,7 @@ export default function GroupScreen() {
       await action();
       await Promise.all([groupQuery.reload(), membersQuery.reload(), trailsQuery.reload()]);
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : String(e));
+      setMessage(errorMessage(e));
     } finally {
       setBusy(null);
     }
@@ -126,7 +127,7 @@ export default function GroupScreen() {
       await deleteGroup(group.id);
       router.replace('/groups');
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : String(e));
+      setMessage(errorMessage(e));
       setBusy(null);
     }
   };

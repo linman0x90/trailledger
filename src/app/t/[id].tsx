@@ -6,6 +6,7 @@ import { DIFFICULTY_LABEL } from '@/components/difficulty-picker';
 import { ElevationProfile } from '@/components/elevation-profile';
 import { FeedList } from '@/components/feed-list';
 import { GroupPicker } from '@/components/group-picker';
+import { MaintenanceHistory } from '@/components/maintenance-history';
 import { StatRow } from '@/components/stat-row';
 import { TrailMap } from '@/components/trail-map';
 import { NOTE_COLOR, type MarkerProps } from '@/components/trail-map-types';
@@ -23,10 +24,12 @@ import {
 import { confirm } from '@/lib/confirm';
 import { boundsOf, formatDistance, formatElevation, toLineString } from '@/lib/geo';
 import { fetchGroups, setTrailGroups } from '@/lib/groups';
+import { deleteMaintenance, fetchMaintenance, type MaintenanceEntry } from '@/lib/maintenance';
 import { shareLink } from '@/lib/share-link';
 import { formatDay, timeAgo } from '@/lib/time';
 import { useLoader } from '@/lib/use-loader';
 import { useMyGroups } from '@/lib/use-my-groups';
+import { errorMessage } from '@/lib/error-message';
 
 const STATUS_LABEL = { open: 'Open', caution: 'Use caution', closed: 'Closed' } as const;
 
@@ -48,6 +51,11 @@ export default function CommunityTrailScreen() {
   const loadAllGroups = useCallback(() => (userId ? fetchGroups() : Promise.resolve([])), [userId]);
   const allGroups = useLoader(loadAllGroups);
   const myGroups = useMyGroups();
+  const loadWork = useCallback(
+    (): Promise<MaintenanceEntry[]> => (userId ? fetchMaintenance(id) : Promise.resolve([])),
+    [id, userId],
+  );
+  const workQuery = useLoader(loadWork);
 
   const [editingGroups, setEditingGroups] = useState<string[] | null>(null);
   const [savingGroups, setSavingGroups] = useState(false);
@@ -131,7 +139,7 @@ export default function CommunityTrailScreen() {
       if (router.canGoBack()) router.back();
       else router.replace('/');
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorMessage(e));
     }
   };
 
@@ -144,7 +152,7 @@ export default function CommunityTrailScreen() {
       setEditingGroups(null);
       await trailQuery.reload();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorMessage(e));
     } finally {
       setSavingGroups(false);
     }
@@ -156,11 +164,24 @@ export default function CommunityTrailScreen() {
       await resolveNote(note.id);
       await Promise.all([markersQuery.reload(), trailQuery.reload()]);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorMessage(e));
     }
   };
 
   const post = () => router.push({ pathname: '/post/[trailId]', params: { trailId: trail.id } });
+  const logWork = () => router.push({ pathname: '/work/[trailId]', params: { trailId: trail.id } });
+
+  const removeWork = async (entry: MaintenanceEntry) => {
+    const ok = await confirm('Delete this work entry?', 'Its photos are deleted too.', 'Delete');
+    if (!ok) return;
+    setError(null);
+    try {
+      await deleteMaintenance(entry.id);
+      await Promise.all([workQuery.reload(), trailQuery.reload()]);
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
 
   const header = (
     <View style={styles.header}>
@@ -187,9 +208,14 @@ export default function CommunityTrailScreen() {
         />
       </View>
 
-      <Pressable style={[styles.button, styles.primary]} onPress={post} accessibilityRole="button">
-        <Text style={styles.primaryText}>Add a note or photo</Text>
-      </Pressable>
+      <View style={styles.row}>
+        <Pressable style={[styles.button, styles.primary, styles.flex]} onPress={post} accessibilityRole="button">
+          <Text style={styles.primaryText}>Add a note or photo</Text>
+        </Pressable>
+        <Pressable style={[styles.button, styles.primary, styles.flex]} onPress={logWork} accessibilityRole="button">
+          <Text style={styles.primaryText}>Log trail work</Text>
+        </Pressable>
+      </View>
 
       {openIssues.length > 0 && (
         <View style={styles.card}>
@@ -233,6 +259,13 @@ export default function CommunityTrailScreen() {
         )}
         {trail.description && <Text style={styles.description}>{trail.description}</Text>}
       </View>
+
+      <MaintenanceHistory
+        entries={workQuery.data}
+        viewerId={userId}
+        isModerator={isModerator}
+        onDelete={removeWork}
+      />
 
       <View style={styles.card}>
         <Text style={styles.sectionTitle}>Elevation</Text>

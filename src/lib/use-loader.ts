@@ -1,5 +1,6 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
+import { errorMessage } from './error-message';
 
 /**
  * Runs `load` whenever the screen comes into focus and on `reload()`.
@@ -23,7 +24,7 @@ export function useLoader<T>(load: () => Promise<T>) {
       setError(null);
     } catch (e) {
       if (run !== latest.current) return;
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorMessage(e));
     }
   }, [load]);
 

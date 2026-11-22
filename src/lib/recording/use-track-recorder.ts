@@ -6,6 +6,7 @@ import { trackStats, type TrackPoint } from '@/lib/geo';
 import { onRecordedPoints } from './events';
 import { isRecordingRunning, startRecording, stopRecording } from './recorder';
 import { trackStore } from './store';
+import { errorMessage } from '../error-message';
 
 /**
  * - idle: nothing in progress
@@ -62,7 +63,7 @@ export function useTrackRecorder() {
       setBackground(result.background);
       await reload();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorMessage(e));
       await reload();
     }
   }, [reload]);

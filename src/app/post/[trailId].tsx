@@ -1,4 +1,3 @@
-import { Image } from 'expo-image';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -13,13 +12,15 @@ import {
   View,
 } from 'react-native';
 
+import { PhotoAttach } from '@/components/photo-attach';
 import { NOTE_COLOR } from '@/components/trail-map-types';
 import { TrailMap } from '@/components/trail-map';
 import { COLORS } from '@/constants/colors';
 import { useAuth } from '@/lib/auth';
 import { fetchCommunityTrail, publishPost, type CommunityTrail, type NoteKind, type Spot } from '@/lib/community';
 import { boundsOf, nearestPoint, toLineString } from '@/lib/geo';
-import { getDevicePosition, pickPhotos, type PickedPhoto } from '@/lib/pick-photos';
+import { getDevicePosition, type PickedPhoto } from '@/lib/pick-photos';
+import { errorMessage } from '@/lib/error-message';
 
 const MAX_PHOTOS = 4;
 /** Use the phone's position for the pin only if it's this close to the trail. */
@@ -48,7 +49,7 @@ const PIN_HINT: Record<Pin['source'], string> = {
 export default function PostScreen() {
   const { trailId, kind: kindParam } = useLocalSearchParams<{ trailId: string; kind?: NoteKind }>();
   const router = useRouter();
-  const { userId } = useAuth();
+  const { ready, userId } = useAuth();
   const [trail, setTrail] = useState<CommunityTrail | null>();
   const [kind, setKind] = useState<NoteKind>(kindParam ?? 'general');
   const [body, setBody] = useState('');
@@ -58,6 +59,7 @@ export default function PostScreen() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!userId) return;
     let cancelled = false;
     (async () => {
       try {
@@ -74,7 +76,7 @@ export default function PostScreen() {
         setPin((current) => (!current || current.source === 'trail' ? { spot: here, source: 'device' } : current));
       } catch (e) {
         if (!cancelled) {
-          setError(e instanceof Error ? e.message : String(e));
+          setError(errorMessage(e));
           setTrail(null);
         }
       }
@@ -82,7 +84,7 @@ export default function PostScreen() {
     return () => {
       cancelled = true;
     };
-  }, [trailId]);
+  }, [trailId, userId]);
 
   const line = useMemo<GeoJSON.FeatureCollection<GeoJSON.LineString> | undefined>(
     () =>
@@ -96,6 +98,13 @@ export default function PostScreen() {
   );
   const bounds = useMemo(() => (trail ? boundsOf(trail.points) : null), [trail]);
 
+  if (ready && !userId) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.muted}>Sign in to add to this trail.</Text>
+      </View>
+    );
+  }
   if (trail === undefined) {
     return (
       <View style={styles.center}>
@@ -111,21 +120,11 @@ export default function PostScreen() {
     );
   }
 
-  const addPhotos = async (source: 'camera' | 'library') => {
-    setBusy('photos');
-    setError(null);
-    try {
-      const picked = await pickPhotos(source, MAX_PHOTOS - photos.length);
-      if (!picked.length) return;
-      setPhotos((current) => [...current, ...picked].slice(0, MAX_PHOTOS));
-      const located = picked.find((p) => p.gps);
-      if (located?.gps && (!pin || pin.source === 'trail')) {
-        setPin({ spot: { lat: located.gps.lat, lon: located.gps.lon, ele: located.gps.ele }, source: 'photo' });
-      }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(null);
+  // A photo that knows where it was taken is a better guess than the middle of the trail.
+  const pinToPhoto = (picked: PickedPhoto[]) => {
+    const located = picked.find((p) => p.gps);
+    if (located?.gps && (!pin || pin.source === 'trail')) {
+      setPin({ spot: { lat: located.gps.lat, lon: located.gps.lon, ele: located.gps.ele }, source: 'photo' });
     }
   };
 
@@ -148,7 +147,7 @@ export default function PostScreen() {
       if (router.canGoBack()) router.back();
       else router.replace({ pathname: '/t/[id]', params: { id: trail.id } });
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorMessage(e));
       setBusy(null);
     }
   };
@@ -198,47 +197,16 @@ export default function PostScreen() {
             maxLength={4000}
           />
 
-          {photos.length > 0 && (
-            <View style={styles.thumbs}>
-              {photos.map((p, i) => (
-                <View key={p.uri} style={styles.thumbWrap}>
-                  <Image source={{ uri: p.uri }} style={styles.thumb} contentFit="cover" />
-                  <Pressable
-                    onPress={() => setPhotos((current) => current.filter((_, j) => j !== i))}
-                    style={styles.remove}
-                    accessibilityRole="button"
-                    accessibilityLabel="Remove photo"
-                    hitSlop={8}>
-                    <Text style={styles.removeText}>×</Text>
-                  </Pressable>
-                  {!p.gps && <Text style={styles.noGps}>no GPS · uses pin</Text>}
-                </View>
-              ))}
-            </View>
-          )}
-
-          {photos.length < MAX_PHOTOS && (
-            <View style={styles.row}>
-              <Pressable
-                style={[styles.button, styles.secondary, styles.flex, busy != null && styles.disabled]}
-                disabled={busy != null}
-                onPress={() => addPhotos('camera')}
-                accessibilityRole="button">
-                <Text style={styles.secondaryText}>Take photo</Text>
-              </Pressable>
-              <Pressable
-                style={[styles.button, styles.secondary, styles.flex, busy != null && styles.disabled]}
-                disabled={busy != null}
-                onPress={() => addPhotos('library')}
-                accessibilityRole="button">
-                {busy === 'photos' ? (
-                  <ActivityIndicator color={COLORS.forest} />
-                ) : (
-                  <Text style={styles.secondaryText}>Choose photos</Text>
-                )}
-              </Pressable>
-            </View>
-          )}
+          <PhotoAttach
+            photos={photos}
+            onChange={setPhotos}
+            onPicked={pinToPhoto}
+            onError={setError}
+            onBusyChange={(picking) => setBusy(picking ? 'photos' : null)}
+            disabled={busy === 'posting'}
+            max={MAX_PHOTOS}
+            noGpsLabel="no GPS · uses pin"
+          />
         </View>
 
         {error && <Text style={styles.error}>{error}</Text>}
@@ -292,28 +260,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
   },
   multiline: { minHeight: 90, textAlignVertical: 'top' },
-  thumbs: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  thumbWrap: { width: 96 },
-  thumb: { width: 96, height: 96, borderRadius: 8, backgroundColor: '#eee' },
-  remove: {
-    position: 'absolute',
-    top: 4,
-    right: 4,
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  removeText: { color: '#fff', fontWeight: '800', fontSize: 16, lineHeight: 18 },
-  noGps: { color: COLORS.muted, fontSize: 10, marginTop: 2 },
-  row: { flexDirection: 'row', gap: 10 },
   button: { paddingVertical: 12, borderRadius: 10, alignItems: 'center' },
   primary: { backgroundColor: COLORS.forest },
   primaryText: { color: '#fff', fontWeight: '700', fontSize: 16 },
-  secondary: { backgroundColor: '#fff', borderWidth: 1, borderColor: COLORS.border },
-  secondaryText: { color: COLORS.forest, fontWeight: '700' },
   disabled: { opacity: 0.45 },
   error: { color: COLORS.record },
 });

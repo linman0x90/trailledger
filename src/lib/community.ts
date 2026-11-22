@@ -257,7 +257,24 @@ export async function publishPost(userId: string, post: NewPost) {
     if (error) throw error;
   }
 
-  for (const photo of post.photos) {
+  await uploadTrailPhotos(userId, post.photos, {
+    trailId: post.trailId,
+    noteId,
+    spot: post.spot,
+    spotFromDevice: post.spotFromDevice,
+  });
+}
+
+/**
+ * Uploads photos to a trail, optionally attached to a note or a work entry.
+ * Photos without their own GPS are placed at `spot`.
+ */
+export async function uploadTrailPhotos(
+  userId: string,
+  photos: PickedPhoto[],
+  target: { trailId: string; noteId?: string | null; maintenanceLogId?: string | null; spot: Spot; spotFromDevice: boolean },
+) {
+  for (const photo of photos) {
     const storagePath = `${userId}/${randomUUID()}.jpg`;
     const bytes = await (await fetch(photo.uri)).arrayBuffer();
     const upload = await supabase.storage
@@ -267,10 +284,11 @@ export async function publishPost(userId: string, post: NewPost) {
 
     const { error } = await supabase.from('photos').insert({
       storage_path: storagePath,
-      trail_id: post.trailId,
-      note_id: noteId,
-      location: toPointZEwkt(photo.gps ?? post.spot),
-      location_source: photo.gps ? 'exif' : post.spotFromDevice ? 'device' : 'manual',
+      trail_id: target.trailId,
+      note_id: target.noteId ?? null,
+      maintenance_log_id: target.maintenanceLogId ?? null,
+      location: toPointZEwkt(photo.gps ?? target.spot),
+      location_source: photo.gps ? 'exif' : target.spotFromDevice ? 'device' : 'manual',
       taken_at: photo.gps?.takenAt ? new Date(photo.gps.takenAt).toISOString() : null,
       width: photo.width || null,
       height: photo.height || null,

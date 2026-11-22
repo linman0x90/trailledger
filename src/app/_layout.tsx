@@ -28,6 +28,7 @@ export default function RootLayout() {
         <Stack.Screen name="trails/[id]" options={{ title: 'Trail' }} />
         <Stack.Screen name="t/[id]" options={{ title: 'Trail' }} />
         <Stack.Screen name="post/[trailId]" options={{ title: 'Add to trail', presentation: 'modal' }} />
+        <Stack.Screen name="work/[trailId]" options={{ title: 'Log trail work', presentation: 'modal' }} />
         <Stack.Screen name="groups/index" options={{ title: 'Groups' }} />
         <Stack.Screen name="groups/[id]" options={{ title: 'Group' }} />
       </Stack>

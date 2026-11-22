@@ -16,6 +16,7 @@ import { trackStore } from '@/lib/recording/store';
 import type { LocalTrail } from '@/lib/recording/types';
 import { shareLink } from '@/lib/share-link';
 import { defaultGroupSelection, useMyGroups } from '@/lib/use-my-groups';
+import { errorMessage } from '@/lib/error-message';
 
 export default function TrailDetailScreen() {
   const { id, shareFailed } = useLocalSearchParams<{ id: string; shareFailed?: string }>();
@@ -66,7 +67,7 @@ export default function TrailDetailScreen() {
       await shareTrail(trail, groupIds);
       setTrail({ ...trail, syncStatus: 'synced', remoteId: trail.id });
     } catch (e) {
-      setShareError(e instanceof Error ? e.message : String(e));
+      setShareError(errorMessage(e));
     } finally {
       setSharing(false);
     }
