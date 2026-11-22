@@ -42,6 +42,30 @@ scp deploy/Caddyfile server:trailledger/supabase/volumes/proxy/trailledger/
 ssh server "cd ~/trailledger/supabase && sh run.sh start"
 ```
 
+## Publishing the web app
+
+Build, then copy the files *into* the existing `web/` folder. Don't replace the
+folder itself: Caddy's bind mount would keep pointing at the old one.
+
+```bash
+npx expo export --platform web
+tar -C dist -cf - . | ssh server 'cd ~/trailledger && rm -rf web.new && mkdir web.new \
+  && tar -C web.new -xf - && rsync -a --delete web.new/ web/ && rm -rf web.new'
+```
+
+## Database migrations
+
+Files in `supabase/migrations/` are applied in order, as `supabase_admin`:
+
+```bash
+scp supabase/migrations/<file>.sql server:trailledger/migrations/
+ssh server "cd ~/trailledger/supabase && docker compose exec -T db \
+  psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -f - < ../migrations/<file>.sql"
+```
+
+Each has a rolled-back smoke test in `supabase/tests/`; run it the same way with
+`-v ON_ERROR_STOP=0 -v ON_ERROR_ROLLBACK=on` and compare against the EXPECT lines.
+
 ## Studio (admin dashboard)
 
 Not exposed to the internet. Open an SSH tunnel, then browse to http://localhost:8000:

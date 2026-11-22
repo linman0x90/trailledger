@@ -1,23 +1,29 @@
 import * as Location from 'expo-location';
 import { useRouter } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Avatar } from '@/components/avatar';
 import { RecordPanel } from '@/components/record-panel';
 import { TrailMap } from '@/components/trail-map';
+import type { TrailFeatureProps } from '@/components/trail-map-types';
 import { COLORS } from '@/constants/colors';
+import { useAuth } from '@/lib/auth';
 import { toLineString } from '@/lib/geo';
 import { useLocalTrailLines } from '@/lib/recording/use-local-trails';
 import { useTrackRecorder } from '@/lib/recording/use-track-recorder';
 import { REGION } from '@/lib/region';
+import { useSharedTrailLines } from '@/lib/use-shared-trails';
 
 export default function MapScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { ready, userId, profile } = useAuth();
   const [hasLocation, setHasLocation] = useState(Platform.OS === 'web');
   const recorder = useTrackRecorder();
-  const savedTrails = useLocalTrailLines();
+  const localTrails = useLocalTrailLines();
+  const sharedTrails = useSharedTrailLines();
 
   useEffect(() => {
     // On web the browser prompts when the user taps the locate button instead.
@@ -31,13 +37,32 @@ export default function MapScreen() {
     [recording, recorder.points],
   );
 
+  const trails = useMemo<GeoJSON.FeatureCollection<GeoJSON.LineString>>(
+    () => ({
+      type: 'FeatureCollection',
+      features: [...(sharedTrails?.features ?? []), ...(localTrails?.features ?? [])],
+    }),
+    [sharedTrails, localTrails],
+  );
+
+  const openTrail = useCallback(
+    (trail: TrailFeatureProps) => {
+      // Don't navigate away mid-recording by accident.
+      if (recorder.status === 'recording') return;
+      if (trail.shared) router.push({ pathname: '/t/[id]', params: { id: trail.id } });
+      else router.push({ pathname: '/trails/[id]', params: { id: trail.id } });
+    },
+    [recorder.status, router],
+  );
+
   return (
     <View style={styles.screen}>
       <TrailMap
         showUserLocation={hasLocation || recording}
-        trails={savedTrails}
+        trails={trails}
         liveTrack={liveTrack}
         followUser={recorder.status === 'recording'}
+        onTrailPress={openTrail}
       />
 
       <View style={[styles.topBar, { top: insets.top + 12 }]} pointerEvents="box-none">
@@ -45,12 +70,28 @@ export default function MapScreen() {
           <Text style={styles.title}>TrailLedger</Text>
           <Text style={styles.subtitle}>{REGION.name}</Text>
         </View>
-        <Pressable
-          style={styles.trailsButton}
-          onPress={() => router.push('/trails')}
-          accessibilityRole="button">
-          <Text style={styles.trailsButtonText}>My trails</Text>
-        </Pressable>
+        <View style={styles.buttons} pointerEvents="box-none">
+          <Pressable style={styles.chip} onPress={() => router.push('/feed')} accessibilityRole="button">
+            <Text style={styles.chipText}>Recent</Text>
+          </Pressable>
+          <Pressable style={styles.chip} onPress={() => router.push('/trails')} accessibilityRole="button">
+            <Text style={styles.chipText}>My trails</Text>
+          </Pressable>
+          {ready &&
+            (userId ? (
+              <Pressable
+                onPress={() => router.push('/account')}
+                accessibilityRole="button"
+                accessibilityLabel="Your account"
+                style={styles.avatarButton}>
+                <Avatar name={profile?.display_name ?? null} url={profile?.avatar_url ?? null} size={38} />
+              </Pressable>
+            ) : (
+              <Pressable style={styles.chip} onPress={() => router.push('/account')} accessibilityRole="button">
+                <Text style={styles.chipText}>Sign in</Text>
+              </Pressable>
+            ))}
+        </View>
       </View>
 
       <View style={[styles.bottom, { bottom: insets.bottom + 24 }]} pointerEvents="box-none">
@@ -62,6 +103,8 @@ export default function MapScreen() {
   );
 }
 
+const glass = 'rgba(255,255,255,0.92)';
+
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   topBar: {
@@ -72,22 +115,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
+    gap: 8,
   },
-  banner: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
-    backgroundColor: 'rgba(255,255,255,0.92)',
-  },
+  banner: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, backgroundColor: glass, flexShrink: 1 },
   title: { fontSize: 18, fontWeight: '700', color: COLORS.forest },
   subtitle: { fontSize: 12, color: COLORS.muted },
-  trailsButton: {
-    backgroundColor: 'rgba(255,255,255,0.92)',
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 10,
-  },
-  trailsButtonText: { color: COLORS.forest, fontWeight: '700' },
+  buttons: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center', gap: 6, flexShrink: 1 },
+  chip: { backgroundColor: glass, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 10 },
+  chipText: { color: COLORS.forest, fontWeight: '700' },
+  avatarButton: { borderRadius: 21, borderWidth: 2, borderColor: '#fff' },
   bottom: { position: 'absolute', left: 16, right: 16, alignItems: 'center' },
   bottomInner: { width: '100%', maxWidth: 520 },
 });

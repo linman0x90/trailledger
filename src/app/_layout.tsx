@@ -2,6 +2,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
 import { COLORS } from '@/constants/colors';
+import { AuthProvider } from '@/lib/auth';
 import { defineRecordingTask } from '@/lib/recording/recorder';
 
 // The OS can wake the app just to deliver background locations, so the task
@@ -10,7 +11,7 @@ defineRecordingTask();
 
 export default function RootLayout() {
   return (
-    <>
+    <AuthProvider>
       <StatusBar style="dark" />
       <Stack
         screenOptions={{
@@ -19,10 +20,14 @@ export default function RootLayout() {
           contentStyle: { backgroundColor: COLORS.paper },
         }}>
         <Stack.Screen name="index" options={{ headerShown: false, title: 'Map' }} />
+        <Stack.Screen name="feed" options={{ title: 'Recent activity' }} />
+        <Stack.Screen name="account" options={{ title: 'Account' }} />
+        <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
         <Stack.Screen name="record/save" options={{ title: 'Save trail', presentation: 'modal' }} />
         <Stack.Screen name="trails/index" options={{ title: 'My trails' }} />
         <Stack.Screen name="trails/[id]" options={{ title: 'Trail' }} />
+        <Stack.Screen name="t/[id]" options={{ title: 'Trail' }} />
       </Stack>
-    </>
+    </AuthProvider>
   );
 }

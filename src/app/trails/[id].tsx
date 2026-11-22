@@ -7,15 +7,21 @@ import { ElevationProfile } from '@/components/elevation-profile';
 import { StatRow } from '@/components/stat-row';
 import { TrailMap } from '@/components/trail-map';
 import { COLORS } from '@/constants/colors';
+import { useAuth } from '@/lib/auth';
+import { shareTrail, trailLink } from '@/lib/community';
 import { confirm } from '@/lib/confirm';
 import { boundsOf, formatDistance, formatDuration, formatElevation, toLineString } from '@/lib/geo';
 import { trackStore } from '@/lib/recording/store';
 import type { LocalTrail } from '@/lib/recording/types';
+import { shareLink } from '@/lib/share-link';
 
 export default function TrailDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, shareFailed } = useLocalSearchParams<{ id: string; shareFailed?: string }>();
   const router = useRouter();
+  const { userId } = useAuth();
   const [trail, setTrail] = useState<LocalTrail | null | undefined>(undefined);
+  const [sharing, setSharing] = useState(false);
+  const [shareError, setShareError] = useState<string | null>(null);
 
   useEffect(() => {
     trackStore.getLocalTrail(id).then(setTrail);
@@ -44,8 +50,31 @@ export default function TrailDetailScreen() {
     );
   }
 
+  const share = async () => {
+    if (!userId) {
+      router.push('/account');
+      return;
+    }
+    setSharing(true);
+    setShareError(null);
+    try {
+      await shareTrail(trail);
+      setTrail({ ...trail, syncStatus: 'synced', remoteId: trail.id });
+    } catch (e) {
+      setShareError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSharing(false);
+    }
+  };
+
   const remove = async () => {
-    const ok = await confirm(`Delete “${trail.name}”?`, 'It will be removed from this device.', 'Delete');
+    const ok = await confirm(
+      `Delete “${trail.name}”?`,
+      trail.syncStatus === 'synced'
+        ? 'It will be removed from this device. The shared copy stays available to neighbors.'
+        : 'It will be removed from this device.',
+      'Delete',
+    );
     if (!ok) return;
     await trackStore.deleteLocalTrail(trail.id);
     if (router.canGoBack()) router.back();
@@ -95,13 +124,56 @@ export default function TrailDetailScreen() {
           {formatElevation(stats.minElevationM)} – {formatElevation(stats.maxElevationM)}
         </Text>
         {trail.description && <Text style={styles.description}>{trail.description}</Text>}
-        <Text style={styles.muted}>
-          {trail.syncStatus === 'synced' ? 'Shared with neighbors.' : 'Saved on this device only.'}
-        </Text>
+      </View>
+
+      <View style={styles.card}>
+        {trail.syncStatus === 'synced' ? (
+          <>
+            <Text style={styles.detail}>✓ Shared with neighbors.</Text>
+            <View style={styles.actions}>
+              <Pressable
+                style={[styles.button, styles.primary]}
+                onPress={() => router.push({ pathname: '/t/[id]', params: { id: trail.remoteId ?? trail.id } })}
+                accessibilityRole="button">
+                <Text style={styles.primaryText}>View shared page</Text>
+              </Pressable>
+              <Pressable
+                style={[styles.button, styles.secondary]}
+                onPress={() => shareLink(trail.name, trailLink(trail.remoteId ?? trail.id))}
+                accessibilityRole="button">
+                <Text style={styles.secondaryText}>Share link</Text>
+              </Pressable>
+            </View>
+          </>
+        ) : (
+          <>
+            <Text style={styles.detail}>
+              Saved on this device only. Share it so neighbors can see it on the map, report conditions and log trail
+              work.
+            </Text>
+            {shareFailed === '1' && !shareError && (
+              <Text style={styles.error}>Sharing didn’t go through (no connection?). Try again when you’re online.</Text>
+            )}
+            {shareError && <Text style={styles.error}>{shareError}</Text>}
+            <Pressable
+              style={[styles.button, styles.primary, sharing && styles.disabled]}
+              onPress={share}
+              disabled={sharing}
+              accessibilityRole="button">
+              {sharing ? (
+                <ActivityIndicator color="#fff" />
+              ) : (
+                <Text style={styles.primaryText}>{userId ? 'Share with neighbors' : 'Sign in to share'}</Text>
+              )}
+            </Pressable>
+          </>
+        )}
       </View>
 
       <Pressable onPress={remove} style={styles.deleteButton} accessibilityRole="button">
-        <Text style={styles.deleteText}>Delete trail</Text>
+        <Text style={styles.deleteText}>
+          {trail.syncStatus === 'synced' ? 'Remove from this device' : 'Delete trail'}
+        </Text>
       </Pressable>
     </ScrollView>
   );
@@ -117,6 +189,14 @@ const styles = StyleSheet.create({
   detailLabel: { color: COLORS.muted },
   description: { color: COLORS.ink, marginTop: 6, lineHeight: 20 },
   muted: { color: COLORS.muted, fontSize: 13, marginTop: 4 },
+  actions: { flexDirection: 'row', gap: 10, marginTop: 6 },
+  button: { flex: 1, paddingVertical: 12, borderRadius: 10, alignItems: 'center', marginTop: 6 },
+  primary: { backgroundColor: COLORS.forest },
+  primaryText: { color: '#fff', fontWeight: '700', fontSize: 16 },
+  secondary: { backgroundColor: '#fff', borderWidth: 1, borderColor: COLORS.border },
+  secondaryText: { color: COLORS.forest, fontWeight: '700', fontSize: 16 },
+  disabled: { opacity: 0.6 },
+  error: { color: COLORS.record },
   deleteButton: { alignItems: 'center', paddingVertical: 12 },
   deleteText: { color: COLORS.record, fontWeight: '600' },
 });

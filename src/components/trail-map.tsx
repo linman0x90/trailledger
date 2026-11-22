@@ -17,6 +17,7 @@ import {
   LIVE_TRACK_COLOR,
   liveTrackData,
   TRAIL_COLOR,
+  trailFromFeature,
   type TrailMapProps,
 } from './trail-map-types';
 
@@ -27,6 +28,7 @@ export function TrailMap({
   liveTrack,
   initialBounds,
   followUser = false,
+  onTrailPress,
 }: TrailMapProps) {
   const [mapStyle, setMapStyle] = useState<StyleSpecification | string>();
 
@@ -54,7 +56,21 @@ export function TrailMap({
         trackUserLocation={followUser && showUserLocation ? 'course' : undefined}
       />
 
-      <GeoJSONSource id="saved-trails" data={trails ?? EMPTY_TRAILS}>
+      <GeoJSONSource
+        id="saved-trails"
+        data={trails ?? EMPTY_TRAILS}
+        hitbox={{ top: 12, bottom: 12, left: 12, right: 12 }}
+        onPress={
+          onTrailPress
+            ? (event) => {
+                const trail = trailFromFeature(event.nativeEvent.features[0]);
+                if (trail) {
+                  event.stopPropagation();
+                  onTrailPress(trail);
+                }
+              }
+            : undefined
+        }>
         <Layer
           id="saved-trails-casing"
           type="line"
@@ -62,8 +78,16 @@ export function TrailMap({
           paint={{ 'line-color': '#ffffff', 'line-width': 6, 'line-opacity': 0.8 }}
         />
         <Layer
-          id="saved-trails-line"
+          id="shared-trails-line"
           type="line"
+          filter={['==', ['get', 'shared'], true]}
+          layout={{ 'line-join': 'round', 'line-cap': 'round' }}
+          paint={{ 'line-color': TRAIL_COLOR, 'line-width': 3.5 }}
+        />
+        <Layer
+          id="local-trails-line"
+          type="line"
+          filter={['!=', ['get', 'shared'], true]}
           layout={{ 'line-join': 'round', 'line-cap': 'round' }}
           paint={{ 'line-color': TRAIL_COLOR, 'line-width': 3.5, 'line-dasharray': [2, 1] }}
         />

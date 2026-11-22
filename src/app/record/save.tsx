@@ -8,6 +8,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -21,7 +22,9 @@ import { confirm } from '@/lib/confirm';
 import { formatDistance, formatDuration, formatElevation, trackStats, type TrackPoint } from '@/lib/geo';
 import { stopRecording } from '@/lib/recording/recorder';
 import { trackStore } from '@/lib/recording/store';
-import type { Difficulty } from '@/lib/recording/types';
+import type { Difficulty, LocalTrail } from '@/lib/recording/types';
+import { useAuth } from '@/lib/auth';
+import { shareTrail } from '@/lib/community';
 
 export default function SaveTrailScreen() {
   const router = useRouter();
@@ -31,6 +34,9 @@ export default function SaveTrailScreen() {
   const [difficulty, setDifficulty] = useState<Difficulty | null>(null);
   const [description, setDescription] = useState('');
   const [saving, setSaving] = useState(false);
+  const { userId } = useAuth();
+  const [share, setShare] = useState(true);
+  const shareNow = userId != null && share;
 
   useEffect(() => {
     Promise.all([trackStore.getActivePoints(), trackStore.getActiveStartedAt()]).then(([p, s]) => {
@@ -48,9 +54,8 @@ export default function SaveTrailScreen() {
   const save = async () => {
     if (!points || !canSave) return;
     setSaving(true);
-    const id = randomUUID();
-    await trackStore.saveLocalTrail({
-      id,
+    const trail: LocalTrail = {
+      id: randomUUID(),
       name: name.trim(),
       difficulty,
       description: description.trim() || null,
@@ -60,9 +65,23 @@ export default function SaveTrailScreen() {
       createdAt: Date.now(),
       syncStatus: 'pending',
       remoteId: null,
-    });
+    };
+    // Always keep a copy on the device first, so nothing is lost if sharing fails out on the trail.
+    await trackStore.saveLocalTrail(trail);
     await trackStore.clearActive();
-    router.replace({ pathname: '/trails/[id]', params: { id } });
+
+    let shareFailed = false;
+    if (shareNow) {
+      try {
+        await shareTrail(trail);
+      } catch {
+        shareFailed = true;
+      }
+    }
+    router.replace({
+      pathname: '/trails/[id]',
+      params: shareFailed ? { id: trail.id, shareFailed: '1' } : { id: trail.id },
+    });
   };
 
   const discard = async () => {
@@ -132,6 +151,21 @@ export default function SaveTrailScreen() {
               multiline
               maxLength={4000}
             />
+
+            {userId && (
+              <View style={styles.shareRow}>
+                <View style={styles.flex}>
+                  <Text style={styles.label}>Share with neighbors</Text>
+                  <Text style={styles.hint}>Shows on everyone’s map and in Recent activity.</Text>
+                </View>
+                <Switch
+                  value={share}
+                  onValueChange={setShare}
+                  trackColor={{ true: COLORS.moss }}
+                  accessibilityLabel="Share with neighbors"
+                />
+              </View>
+            )}
           </View>
         )}
 
@@ -146,7 +180,11 @@ export default function SaveTrailScreen() {
           <Text style={styles.dangerText}>Discard recording</Text>
         </Pressable>
         <Text style={styles.footnote}>
-          Saved on this device. Trails will be shared with neighbors once sign-in is available.
+          {userId
+            ? shareNow
+              ? 'A copy is also kept on this device.'
+              : 'Saved on this device only. You can share it later.'
+            : 'Saved on this device. Sign in to share trails with neighbors.'}
         </Text>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -178,5 +216,7 @@ const styles = StyleSheet.create({
   danger: { backgroundColor: 'transparent' },
   dangerText: { color: COLORS.record, fontWeight: '600' },
   warning: { color: COLORS.record, backgroundColor: '#fbeeec', padding: 12, borderRadius: 10 },
+  shareRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 8 },
+  hint: { color: COLORS.muted, fontSize: 12 },
   footnote: { color: COLORS.muted, fontSize: 12, textAlign: 'center' },
 });

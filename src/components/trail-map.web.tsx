@@ -11,12 +11,18 @@ import {
   LIVE_TRACK_COLOR,
   liveTrackData,
   TRAIL_COLOR,
+  trailFromFeature,
   type TrailMapProps,
 } from './trail-map-types';
 
 /** Web map, rendered with MapLibre GL JS. Supports 3D terrain via the mountain button. */
-export function TrailMap({ trails, liveTrack, initialBounds, followUser = false }: TrailMapProps) {
+export function TrailMap({ trails, liveTrack, initialBounds, followUser = false, onTrailPress }: TrailMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  // Map click handlers are registered once; they read the latest callback from here.
+  const onTrailPressRef = useRef(onTrailPress);
+  useEffect(() => {
+    onTrailPressRef.current = onTrailPress;
+  }, [onTrailPress]);
   const [map, setMap] = useState<MapLibreMap | null>(null);
   const geolocateRef = useRef<GeolocateControl | null>(null);
   // Only the first value matters: the map is created once.
@@ -29,6 +35,10 @@ export function TrailMap({ trails, liveTrack, initialBounds, followUser = false 
     (async () => {
       const [maplibre, style] = await Promise.all([import('maplibre-gl'), loadTrailStyle()]);
       if (disposed || !containerRef.current) return;
+
+      // The bundle hides the worker file MapLibre looks for next to itself;
+      // scripts/copy-maplibre-worker.mjs puts a matching copy in public/.
+      maplibre.setWorkerUrl(`/maplibre-gl-worker.mjs?v=${maplibre.getVersion()}`);
 
       const bounds = initialBoundsRef.current;
       created = new maplibre.Map({
@@ -69,11 +79,31 @@ export function TrailMap({ trails, liveTrack, initialBounds, followUser = false 
           paint: { 'line-color': '#ffffff', 'line-width': 6, 'line-opacity': 0.8 },
         });
         m.addLayer({
-          id: 'saved-trails-line',
+          id: 'shared-trails-line',
           type: 'line',
           source: 'saved-trails',
+          filter: ['==', ['get', 'shared'], true],
+          layout: lineLayout,
+          paint: { 'line-color': TRAIL_COLOR, 'line-width': 3.5 },
+        });
+        m.addLayer({
+          id: 'local-trails-line',
+          type: 'line',
+          source: 'saved-trails',
+          filter: ['!=', ['get', 'shared'], true],
           layout: lineLayout,
           paint: { 'line-color': TRAIL_COLOR, 'line-width': 3.5, 'line-dasharray': [2, 1] },
+        });
+        // The wide casing layer doubles as an easy-to-hit tap target.
+        m.on('click', 'saved-trails-casing', (e) => {
+          const trail = trailFromFeature(e.features?.[0]);
+          if (trail) onTrailPressRef.current?.(trail);
+        });
+        m.on('mouseenter', 'saved-trails-casing', () => {
+          if (onTrailPressRef.current) m.getCanvas().style.cursor = 'pointer';
+        });
+        m.on('mouseleave', 'saved-trails-casing', () => {
+          m.getCanvas().style.cursor = '';
         });
         m.addSource('live-track', { type: 'geojson', data: EMPTY_TRAILS });
         m.addLayer({

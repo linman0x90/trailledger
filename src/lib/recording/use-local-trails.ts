@@ -16,14 +16,17 @@ export function useLocalTrails() {
   return { trails, refresh };
 }
 
-/** All saved trails as one GeoJSON collection for the map. */
+/**
+ * Trails saved on this device but not shared, as one GeoJSON collection for
+ * the map. Shared ones come from the server instead.
+ */
 export function useLocalTrailLines() {
   const [lines, setLines] = useState<GeoJSON.FeatureCollection<GeoJSON.LineString>>();
   useFocusEffect(
     useCallback(() => {
       let cancelled = false;
       (async () => {
-        const summaries = await trackStore.listLocalTrails();
+        const summaries = (await trackStore.listLocalTrails()).filter((s) => s.syncStatus !== 'synced');
         const full = await Promise.all(summaries.map((s) => trackStore.getLocalTrail(s.id)));
         if (cancelled) return;
         setLines({
@@ -33,7 +36,7 @@ export function useLocalTrailLines() {
             .map((t) => ({
               type: 'Feature',
               id: t!.id,
-              properties: { id: t!.id, name: t!.name },
+              properties: { id: t!.id, name: t!.name, shared: false },
               geometry: toLineString(t!.points),
             })),
         });
