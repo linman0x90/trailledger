@@ -1,17 +1,33 @@
-import { Camera, Map, UserLocation, type StyleSpecification } from '@maplibre/maplibre-react-native';
+import {
+  Camera,
+  GeoJSONSource,
+  Layer,
+  Map,
+  UserLocation,
+  type StyleSpecification,
+} from '@maplibre/maplibre-react-native';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { loadTrailStyle } from '@/lib/map-style';
 import { REGION } from '@/lib/region';
 
-type Props = {
-  /** Show the user's position once location permission has been granted. */
-  showUserLocation: boolean;
-};
+import {
+  EMPTY_TRAILS,
+  LIVE_TRACK_COLOR,
+  liveTrackData,
+  TRAIL_COLOR,
+  type TrailMapProps,
+} from './trail-map-types';
 
 /** iOS / Android map, rendered with MapLibre Native. */
-export function TrailMap({ showUserLocation }: Props) {
+export function TrailMap({
+  showUserLocation = false,
+  trails,
+  liveTrack,
+  initialBounds,
+  followUser = false,
+}: TrailMapProps) {
   const [mapStyle, setMapStyle] = useState<StyleSpecification | string>();
 
   useEffect(() => {
@@ -29,9 +45,39 @@ export function TrailMap({ showUserLocation }: Props) {
   return (
     <Map style={styles.map} mapStyle={mapStyle} compass scaleBar logo={false}>
       <Camera
-        initialViewState={{ center: REGION.center, zoom: REGION.initialZoom }}
+        initialViewState={
+          initialBounds
+            ? { bounds: initialBounds, padding: { top: 60, bottom: 60, left: 40, right: 40 } }
+            : { center: REGION.center, zoom: REGION.initialZoom }
+        }
         minZoom={7}
+        trackUserLocation={followUser && showUserLocation ? 'course' : undefined}
       />
+
+      <GeoJSONSource id="saved-trails" data={trails ?? EMPTY_TRAILS}>
+        <Layer
+          id="saved-trails-casing"
+          type="line"
+          layout={{ 'line-join': 'round', 'line-cap': 'round' }}
+          paint={{ 'line-color': '#ffffff', 'line-width': 6, 'line-opacity': 0.8 }}
+        />
+        <Layer
+          id="saved-trails-line"
+          type="line"
+          layout={{ 'line-join': 'round', 'line-cap': 'round' }}
+          paint={{ 'line-color': TRAIL_COLOR, 'line-width': 3.5, 'line-dasharray': [2, 1] }}
+        />
+      </GeoJSONSource>
+
+      <GeoJSONSource id="live-track" data={liveTrackData(liveTrack)}>
+        <Layer
+          id="live-track-line"
+          type="line"
+          layout={{ 'line-join': 'round', 'line-cap': 'round' }}
+          paint={{ 'line-color': LIVE_TRACK_COLOR, 'line-width': 5 }}
+        />
+      </GeoJSONSource>
+
       {showUserLocation && <UserLocation accuracy heading />}
     </Map>
   );

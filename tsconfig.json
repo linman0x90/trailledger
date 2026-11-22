@@ -16,5 +16,7 @@
     "**/*.tsx",
     ".expo/types/**/*.ts",
     "expo-env.d.ts"
-  ]
+  ],
+  // Unit tests are type-checked separately with tsconfig.test.json (Node types).
+  "exclude": ["node_modules", "**/*.test.ts"]
 }

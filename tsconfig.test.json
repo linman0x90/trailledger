@@ -1,0 +1,12 @@
+{
+  // Unit tests run directly in Node (`npm test`), so they get Node's types
+  // and may import sibling .ts files by extension. The app tsconfig skips them.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["node", "geojson"],
+    "allowImportingTsExtensions": true,
+    "noEmit": true
+  },
+  "include": ["src/**/*.test.ts"],
+  "exclude": []
+}
