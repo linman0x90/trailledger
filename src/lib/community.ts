@@ -8,7 +8,11 @@ import { trackStore } from './recording/store';
 import type { Difficulty, LocalTrail } from './recording/types';
 import { supabase } from './supabase';
 
-export type FeedKind = 'trail' | 'note' | 'note_resolved' | 'maintenance' | 'photo';
+export type FeedKind = 'trail' | 'note' | 'note_resolved' | 'maintenance' | 'photo' | 'status';
+
+export type TrailStatus = 'open' | 'caution' | 'closed';
+
+export const TRAIL_STATUS_LABEL: Record<TrailStatus, string> = { open: 'Open', caution: 'Use caution', closed: 'Closed' };
 
 export type NoteKind = 'general' | 'hazard' | 'blowdown' | 'washout' | 'wildlife' | 'water' | 'viewpoint';
 
@@ -48,6 +52,8 @@ export type FeedItem = {
     height?: number | null;
     /** Signed address of a photo item's file. */
     url?: string;
+    /** A status change's new status. */
+    status?: TrailStatus;
   };
   kudos_count: number;
   viewer_gave_kudos: boolean;
@@ -59,7 +65,13 @@ export type CommunityTrail = {
   name: string;
   description: string | null;
   difficulty: Difficulty | null;
-  status: 'open' | 'caution' | 'closed';
+  status: TrailStatus;
+  /** Why it's closed or needs caution, if someone said. */
+  status_note: string | null;
+  status_changed_at: string | null;
+  status_changed_by_name: string | null;
+  /** True for its creator, owners of its groups, and moderators. */
+  viewer_can_set_status: boolean;
   distance_m: number;
   elevation_gain_m: number;
   elevation_loss_m: number;
@@ -145,14 +157,14 @@ export async function setThanks(kind: FeedKind, targetId: string, give: boolean)
 
 /** Lines of every trail the viewer can see (their own and their groups'), for the map. */
 export async function fetchSharedTrailLines(): Promise<GeoJSON.FeatureCollection<GeoJSON.LineString>> {
-  const { data, error } = await supabase.from('trails').select('id, name, path');
+  const { data, error } = await supabase.from('trails').select('id, name, status, path');
   if (error) throw error;
   return {
     type: 'FeatureCollection',
-    features: (data as { id: string; name: string; path: GeoJSON.LineString }[]).map((t) => ({
+    features: (data as { id: string; name: string; status: TrailStatus; path: GeoJSON.LineString }[]).map((t) => ({
       type: 'Feature',
       id: t.id,
-      properties: { id: t.id, name: t.name, shared: true },
+      properties: { id: t.id, name: t.name, shared: true, status: t.status },
       geometry: t.path,
     })),
   };
@@ -219,6 +231,12 @@ export async function fetchTrailMarkers(trailId: string): Promise<TrailMarker[]>
     .order('created_at', { ascending: false });
   if (error) throw error;
   return data as TrailMarker[];
+}
+
+/** Opens or closes a trail, or marks it use-caution, with an optional reason. */
+export async function setTrailStatus(trailId: string, status: TrailStatus, note: string) {
+  const { error } = await supabase.rpc('set_trail_status', { trail_id: trailId, new_status: status, note });
+  if (error) throw error;
 }
 
 /** Marks a hazard, downed tree or washout cleared (or reopens it). */

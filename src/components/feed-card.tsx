@@ -44,6 +44,12 @@ function headline(item: FeedItem): string {
       return 'logged trail work';
     case 'photo':
       return 'added a photo';
+    case 'status':
+      return item.details.status === 'open'
+        ? 'reopened'
+        : item.details.status === 'closed'
+          ? 'closed'
+          : 'marked “use caution” on';
   }
 }
 
@@ -95,9 +101,10 @@ export function FeedCard({ item, now, viewerId, onThanks, hideTrail = false }: P
         <View style={styles.headerText}>
           <Text style={styles.who}>
             <Text style={styles.name}>{item.actor_name ?? 'A neighbor'}</Text> {headline(item)}
+            {item.kind === 'status' && (hideTrail || !item.trail_name) ? ' the trail' : null}
             {!hideTrail && item.trail_name && item.kind !== 'trail' ? (
               <Text>
-                {' on '}
+                {item.kind === 'status' ? ' ' : ' on '}
                 <Text style={styles.link} onPress={openTrail}>
                   {item.trail_name}
                 </Text>

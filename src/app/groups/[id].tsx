@@ -5,7 +5,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, 
 import { Avatar } from '@/components/avatar';
 import { COLORS } from '@/constants/colors';
 import { useAuth } from '@/lib/auth';
-import { fetchGroupTrails } from '@/lib/community';
+import { fetchGroupTrails, TRAIL_STATUS_LABEL } from '@/lib/community';
 import { confirm } from '@/lib/confirm';
 import { formatDistance, formatElevation } from '@/lib/geo';
 import {
@@ -274,6 +274,7 @@ export default function GroupScreen() {
                   {formatDistance(t.distance_m)} · {formatElevation(t.elevation_gain_m)} climb · by{' '}
                   {t.created_by_name ?? 'a neighbor'}
                   {t.open_issue_count > 0 ? ` · ${t.open_issue_count} open issues` : ''}
+                  {t.status !== 'open' ? ` · ${TRAIL_STATUS_LABEL[t.status]}` : ''}
                 </Text>
               </View>
               <Text style={styles.chevron}>›</Text>

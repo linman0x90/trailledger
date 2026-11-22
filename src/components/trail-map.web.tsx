@@ -14,7 +14,7 @@ import {
   MARKER_PAINT,
   PIN_PAINT,
   pinData,
-  TRAIL_COLOR,
+  TRAIL_LINE_COLOR,
   trailFromFeature,
   type TrailMapProps,
 } from './trail-map-types';
@@ -99,7 +99,7 @@ export function TrailMap({
           source: 'saved-trails',
           filter: ['==', ['get', 'shared'], true],
           layout: lineLayout,
-          paint: { 'line-color': TRAIL_COLOR, 'line-width': 3.5 },
+          paint: { 'line-color': TRAIL_LINE_COLOR as never, 'line-width': 3.5 },
         });
         m.addLayer({
           id: 'local-trails-line',
@@ -107,7 +107,7 @@ export function TrailMap({
           source: 'saved-trails',
           filter: ['!=', ['get', 'shared'], true],
           layout: lineLayout,
-          paint: { 'line-color': TRAIL_COLOR, 'line-width': 3.5, 'line-dasharray': [2, 1] },
+          paint: { 'line-color': TRAIL_LINE_COLOR as never, 'line-width': 3.5, 'line-dasharray': [2, 1] },
         });
         // The wide casing layer doubles as an easy-to-hit tap target.
         m.on('click', 'saved-trails-casing', (e) => {

@@ -9,6 +9,7 @@ import { GroupPicker } from '@/components/group-picker';
 import { MaintenanceHistory } from '@/components/maintenance-history';
 import { StatRow } from '@/components/stat-row';
 import { TrailMap } from '@/components/trail-map';
+import { TrailStatusControl } from '@/components/trail-status-control';
 import { NOTE_COLOR, type MarkerProps } from '@/components/trail-map-types';
 import { COLORS } from '@/constants/colors';
 import { useAuth } from '@/lib/auth';
@@ -30,8 +31,6 @@ import { formatDay, timeAgo } from '@/lib/time';
 import { useLoader } from '@/lib/use-loader';
 import { useMyGroups } from '@/lib/use-my-groups';
 import { errorMessage } from '@/lib/error-message';
-
-const STATUS_LABEL = { open: 'Open', caution: 'Use caution', closed: 'Closed' } as const;
 
 const ISSUE_LABEL: Record<string, string> = { hazard: 'Hazard', blowdown: 'Downed tree', washout: 'Washout' };
 
@@ -69,7 +68,13 @@ export default function CommunityTrailScreen() {
       trail
         ? {
             type: 'FeatureCollection',
-            features: [{ type: 'Feature', properties: { shared: true }, geometry: toLineString(trail.points) }],
+            features: [
+              {
+                type: 'Feature',
+                properties: { shared: true, status: trail.status },
+                geometry: toLineString(trail.points),
+              },
+            ],
           }
         : undefined,
     [trail],
@@ -208,6 +213,8 @@ export default function CommunityTrailScreen() {
         />
       </View>
 
+      <TrailStatusControl trail={trail} now={trailQuery.loadedAt} onChanged={trailQuery.reload} />
+
       <View style={styles.row}>
         <Pressable style={[styles.button, styles.primary, styles.flex]} onPress={post} accessibilityRole="button">
           <Text style={styles.primaryText}>Add a note or photo</Text>
@@ -241,12 +248,12 @@ export default function CommunityTrailScreen() {
       )}
 
       <View style={styles.card}>
-        <Text style={styles.detail}>
-          <Text style={styles.detailLabel}>Status </Text>
-          <Text style={trail.status !== 'open' && styles.warn}>{STATUS_LABEL[trail.status]}</Text>
-          {trail.open_issue_count > 0 &&
-            ` · ${trail.open_issue_count} open ${trail.open_issue_count === 1 ? 'issue' : 'issues'}`}
-        </Text>
+        {trail.open_issue_count > 0 && (
+          <Text style={styles.detail}>
+            <Text style={styles.detailLabel}>Open issues </Text>
+            <Text style={styles.warn}>{trail.open_issue_count}</Text>
+          </Text>
+        )}
         <Text style={styles.detail}>
           <Text style={styles.detailLabel}>Last maintained </Text>
           {trail.last_maintained_on ? formatDay(trail.last_maintained_on) : 'No work logged yet'}

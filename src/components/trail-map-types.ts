@@ -37,6 +37,19 @@ export function trailFromFeature(feature: GeoJSON.Feature | undefined): TrailFea
 }
 
 export const TRAIL_COLOR = '#C0392B';
+export const CAUTION_COLOR = '#E08A1E';
+export const CLOSED_COLOR = '#7D786E';
+
+/** Line color by the trail's `status` property: closed grey, caution orange, otherwise red. */
+export const TRAIL_LINE_COLOR = [
+  'match',
+  ['get', 'status'],
+  'closed',
+  CLOSED_COLOR,
+  'caution',
+  CAUTION_COLOR,
+  TRAIL_COLOR,
+];
 export const LIVE_TRACK_COLOR = '#1E6FD9';
 
 /** Dot colors by note type; also used for the dots in note lists. */

@@ -20,7 +20,7 @@ import {
   MARKER_PAINT,
   PIN_PAINT,
   pinData,
-  TRAIL_COLOR,
+  TRAIL_LINE_COLOR,
   trailFromFeature,
   type TrailMapProps,
 } from './trail-map-types';
@@ -95,14 +95,14 @@ export function TrailMap({
           type="line"
           filter={['==', ['get', 'shared'], true]}
           layout={{ 'line-join': 'round', 'line-cap': 'round' }}
-          paint={{ 'line-color': TRAIL_COLOR, 'line-width': 3.5 }}
+          paint={{ 'line-color': TRAIL_LINE_COLOR as never, 'line-width': 3.5 }}
         />
         <Layer
           id="local-trails-line"
           type="line"
           filter={['!=', ['get', 'shared'], true]}
           layout={{ 'line-join': 'round', 'line-cap': 'round' }}
-          paint={{ 'line-color': TRAIL_COLOR, 'line-width': 3.5, 'line-dasharray': [2, 1] }}
+          paint={{ 'line-color': TRAIL_LINE_COLOR as never, 'line-width': 3.5, 'line-dasharray': [2, 1] }}
         />
       </GeoJSONSource>
 
