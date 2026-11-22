@@ -46,7 +46,14 @@
           "isAndroidForegroundServiceEnabled": true
         }
       ],
-      "expo-sqlite"
+      "expo-sqlite",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "TrailLedger lets you attach photos to trail notes. Photo locations place them on the map.",
+          "cameraPermission": "TrailLedger lets you take photos of trail conditions to share with your groups."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

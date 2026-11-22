@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -41,8 +42,8 @@ function SignedOut() {
       <View style={styles.card}>
         <Text style={styles.title}>Join your neighbors on TrailLedger</Text>
         <Text style={styles.text}>
-          Anyone can browse trails. Sign in to share trails you record, report trail conditions, log trail work and say
-          thanks.
+          Trails are shared within groups of neighbors. Sign in to start or join a group, share trails you record,
+          report trail conditions and add photos.
         </Text>
         <Pressable
           onPress={signIn}
@@ -61,6 +62,7 @@ function SignedOut() {
 }
 
 function SignedIn() {
+  const router = useRouter();
   const { profile, session, signOut, updateDisplayName } = useAuth();
   const [name, setName] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -115,6 +117,11 @@ function SignedIn() {
         {message && <Text style={styles.fine}>{message}</Text>}
       </View>
 
+      <Pressable onPress={() => router.push('/groups')} style={[styles.card, styles.linkCard]} accessibilityRole="link">
+        <Text style={styles.label}>Your groups</Text>
+        <Text style={styles.linkText}>›</Text>
+      </Pressable>
+
       <Pressable onPress={signOut} style={styles.signOut} accessibilityRole="button">
         <Text style={styles.signOutText}>Sign out</Text>
       </Pressable>
@@ -157,6 +164,8 @@ const styles = StyleSheet.create({
   primary: { backgroundColor: COLORS.forest, paddingVertical: 12, borderRadius: 10, alignItems: 'center' },
   primaryText: { color: '#fff', fontWeight: '700' },
   disabled: { opacity: 0.45 },
+  linkCard: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  linkText: { color: COLORS.muted, fontSize: 22 },
   signOut: { alignItems: 'center', paddingVertical: 12 },
   signOutText: { color: COLORS.record, fontWeight: '600' },
 });

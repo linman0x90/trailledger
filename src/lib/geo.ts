@@ -216,3 +216,21 @@ export function formatDuration(ms: number): string {
 
 export const metersToFeet = (m: number) => m * FT_PER_M;
 export const metersToMiles = (m: number) => m / M_PER_MILE;
+
+/** The point closest to `target`, and how far away it is in meters. */
+export function nearestPoint<T extends Pick<TrackPoint, 'lat' | 'lon'>>(
+  points: T[],
+  target: Pick<TrackPoint, 'lat' | 'lon'>,
+): { point: T; distanceM: number } | null {
+  let best: { point: T; distanceM: number } | null = null;
+  for (const point of points) {
+    const distanceM = distanceBetween(point, target);
+    if (!best || distanceM < best.distanceM) best = { point, distanceM };
+  }
+  return best;
+}
+
+/** EWKT for the database's PointZ columns (note and photo locations). */
+export function toPointZEwkt(p: { lat: number; lon: number; ele: number | null }): string {
+  return `SRID=4326;POINT Z (${p.lon.toFixed(7)} ${p.lat.toFixed(7)} ${(p.ele ?? 0).toFixed(1)})`;
+}

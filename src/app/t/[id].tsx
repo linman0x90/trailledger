@@ -1,71 +1,130 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { DIFFICULTY_LABEL } from '@/components/difficulty-picker';
 import { ElevationProfile } from '@/components/elevation-profile';
 import { FeedList } from '@/components/feed-list';
+import { GroupPicker } from '@/components/group-picker';
 import { StatRow } from '@/components/stat-row';
 import { TrailMap } from '@/components/trail-map';
+import { NOTE_COLOR, type MarkerProps } from '@/components/trail-map-types';
 import { COLORS } from '@/constants/colors';
 import { useAuth } from '@/lib/auth';
-import { deleteCommunityTrail, fetchCommunityTrail, trailLink, type CommunityTrail } from '@/lib/community';
+import {
+  deleteCommunityTrail,
+  fetchCommunityTrail,
+  fetchTrailMarkers,
+  ISSUE_KINDS,
+  resolveNote,
+  trailLink,
+  type TrailMarker,
+} from '@/lib/community';
 import { confirm } from '@/lib/confirm';
 import { boundsOf, formatDistance, formatElevation, toLineString } from '@/lib/geo';
+import { fetchGroups, setTrailGroups } from '@/lib/groups';
 import { shareLink } from '@/lib/share-link';
-import { formatDay } from '@/lib/time';
+import { formatDay, timeAgo } from '@/lib/time';
+import { useLoader } from '@/lib/use-loader';
+import { useMyGroups } from '@/lib/use-my-groups';
 
 const STATUS_LABEL = { open: 'Open', caution: 'Use caution', closed: 'Closed' } as const;
 
-/** A trail shared with the community. This is the page share links open. */
+const ISSUE_LABEL: Record<string, string> = { hazard: 'Hazard', blowdown: 'Downed tree', washout: 'Washout' };
+
+/** A trail shared with the viewer's groups. This is the page share links open. */
 export default function CommunityTrailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { userId, isModerator } = useAuth();
-  const [trail, setTrail] = useState<CommunityTrail | null | undefined>(undefined);
+  const { ready, userId, isModerator } = useAuth();
+
+  const loadTrail = useCallback(() => (userId ? fetchCommunityTrail(id) : Promise.resolve(null)), [id, userId]);
+  const trailQuery = useLoader(loadTrail);
+  const loadMarkers = useCallback(
+    (): Promise<TrailMarker[]> => (userId ? fetchTrailMarkers(id) : Promise.resolve([])),
+    [id, userId],
+  );
+  const markersQuery = useLoader(loadMarkers);
+  const loadAllGroups = useCallback(() => (userId ? fetchGroups() : Promise.resolve([])), [userId]);
+  const allGroups = useLoader(loadAllGroups);
+  const myGroups = useMyGroups();
+
+  const [editingGroups, setEditingGroups] = useState<string[] | null>(null);
+  const [savingGroups, setSavingGroups] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-    fetchCommunityTrail(id)
-      .then((t) => !cancelled && setTrail(t))
-      .catch((e) => {
-        if (cancelled) return;
-        setError(e instanceof Error ? e.message : String(e));
-        setTrail(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [id]);
+  const trail = trailQuery.data;
+  const markers = markersQuery.data;
 
   const line = useMemo<GeoJSON.FeatureCollection<GeoJSON.LineString> | undefined>(
     () =>
       trail
-        ? { type: 'FeatureCollection', features: [{ type: 'Feature', properties: { shared: true }, geometry: toLineString(trail.points) }] }
+        ? {
+            type: 'FeatureCollection',
+            features: [{ type: 'Feature', properties: { shared: true }, geometry: toLineString(trail.points) }],
+          }
         : undefined,
     [trail],
   );
+  const markerData = useMemo<GeoJSON.FeatureCollection<GeoJSON.Point, MarkerProps>>(
+    () => ({
+      type: 'FeatureCollection',
+      features: (markers ?? []).map((m) => ({
+        type: 'Feature',
+        properties: { kind: m.kind, note_kind: m.note_kind, resolved: m.resolved_at != null },
+        geometry: { type: 'Point', coordinates: [m.lon, m.lat] },
+      })),
+    }),
+    [markers],
+  );
+  const bounds = useMemo(() => (trail ? boundsOf(trail.points) : null), [trail]);
 
-  if (trail === undefined) {
+  if (!ready || (userId && trail === undefined && !trailQuery.error)) {
     return (
       <View style={styles.center}>
         <ActivityIndicator />
       </View>
     );
   }
-  if (trail === null) {
+  if (!userId) {
     return (
       <View style={styles.center}>
         <Stack.Screen options={{ title: 'Trail' }} />
-        <Text style={styles.muted}>{error ?? 'This trail was not found. It may have been removed.'}</Text>
+        <Text style={styles.message}>
+          Trails on TrailLedger are only visible to the groups they’re shared with. Sign in to see this one.
+        </Text>
+        <Pressable style={[styles.button, styles.primary]} onPress={() => router.push('/account')}>
+          <Text style={styles.primaryText}>Sign in</Text>
+        </Pressable>
+      </View>
+    );
+  }
+  if (!trail) {
+    return (
+      <View style={styles.center}>
+        <Stack.Screen options={{ title: 'Trail' }} />
+        <Text style={styles.message}>
+          {trailQuery.error ??
+            'This trail isn’t shared with any of your groups, or it was removed. Ask whoever sent the link which group to join.'}
+        </Text>
+        <Pressable style={[styles.button, styles.secondary]} onPress={() => router.push('/groups')}>
+          <Text style={styles.secondaryText}>Groups</Text>
+        </Pressable>
       </View>
     );
   }
 
-  const canDelete = userId != null && (userId === trail.created_by || isModerator);
+  const isCreator = userId === trail.created_by;
+  const canDelete = isCreator || isModerator;
+  const groupName = new Map((allGroups.data ?? []).map((g) => [g.id, g.name]));
+  const sharedWith = trail.group_ids.map((g) => groupName.get(g)).filter(Boolean) as string[];
+  const openIssues = (markers ?? []).filter(
+    (m) => m.kind === 'note' && m.note_kind && ISSUE_KINDS.includes(m.note_kind) && !m.resolved_at,
+  );
+  const now = markersQuery.loadedAt;
+
   const remove = async () => {
-    const ok = await confirm(`Delete “${trail.name}”?`, 'It will be removed for everyone.', 'Delete');
+    const ok = await confirm(`Delete “${trail.name}”?`, 'It will be removed for every group it’s shared with.', 'Delete');
     if (!ok) return;
     try {
       await deleteCommunityTrail(trail.id);
@@ -76,12 +135,39 @@ export default function CommunityTrailScreen() {
     }
   };
 
+  const saveGroups = async () => {
+    if (!editingGroups) return;
+    setSavingGroups(true);
+    setError(null);
+    try {
+      await setTrailGroups(trail.id, editingGroups, trail.group_ids);
+      setEditingGroups(null);
+      await trailQuery.reload();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSavingGroups(false);
+    }
+  };
+
+  const clearIssue = async (note: TrailMarker) => {
+    setError(null);
+    try {
+      await resolveNote(note.id);
+      await Promise.all([markersQuery.reload(), trailQuery.reload()]);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const post = () => router.push({ pathname: '/post/[trailId]', params: { trailId: trail.id } });
+
   const header = (
     <View style={styles.header}>
       <Stack.Screen options={{ title: trail.name }} />
 
       <View style={styles.mapWrap}>
-        <TrailMap trails={line} initialBounds={boundsOf(trail.points)} />
+        <TrailMap trails={line} markers={markerData} initialBounds={bounds} />
       </View>
 
       <View style={styles.card}>
@@ -100,6 +186,33 @@ export default function CommunityTrailScreen() {
           ]}
         />
       </View>
+
+      <Pressable style={[styles.button, styles.primary]} onPress={post} accessibilityRole="button">
+        <Text style={styles.primaryText}>Add a note or photo</Text>
+      </Pressable>
+
+      {openIssues.length > 0 && (
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>Open issues</Text>
+          {openIssues.map((n) => (
+            <View key={n.id} style={styles.issue}>
+              <View style={[styles.dot, { backgroundColor: NOTE_COLOR[n.note_kind ?? 'hazard'] }]} />
+              <View style={styles.flex}>
+                <Text style={styles.detail}>
+                  <Text style={styles.bold}>{ISSUE_LABEL[n.note_kind ?? ''] ?? 'Issue'}</Text>
+                  {n.body ? ` · ${n.body}` : ''}
+                </Text>
+                <Text style={styles.muted}>
+                  {n.created_by_name ?? 'A neighbor'} · {timeAgo(n.created_at, now)}
+                </Text>
+              </View>
+              <Pressable onPress={() => clearIssue(n)} style={styles.clear} accessibilityRole="button" hitSlop={6}>
+                <Text style={styles.clearText}>Mark cleared</Text>
+              </Pressable>
+            </View>
+          ))}
+        </View>
+      )}
 
       <View style={styles.card}>
         <Text style={styles.detail}>
@@ -126,19 +239,69 @@ export default function CommunityTrailScreen() {
         <ElevationProfile points={trail.points} />
       </View>
 
-      <View style={styles.actions}>
+      <View style={styles.card}>
+        <View style={styles.rowBetween}>
+          <Text style={styles.sectionTitle}>Shared with</Text>
+          {isCreator && editingGroups == null && (
+            <Pressable
+              onPress={() =>
+                setEditingGroups(trail.group_ids.filter((g) => myGroups.data?.some((mine) => mine.id === g)))
+              }
+              accessibilityRole="button"
+              hitSlop={8}>
+              <Text style={styles.link}>Change</Text>
+            </Pressable>
+          )}
+        </View>
+        {editingGroups == null ? (
+          <Text style={styles.detail}>
+            {sharedWith.length
+              ? sharedWith.join(', ')
+              : isCreator
+                ? 'No groups yet. Only you can see this trail.'
+                : '—'}
+          </Text>
+        ) : (
+          <>
+            <GroupPicker
+              groups={myGroups.data}
+              error={myGroups.error}
+              selected={editingGroups}
+              onChange={setEditingGroups}
+            />
+            <View style={styles.row}>
+              <Pressable
+                style={[styles.button, styles.secondary, styles.flex]}
+                onPress={() => setEditingGroups(null)}
+                accessibilityRole="button">
+                <Text style={styles.secondaryText}>Cancel</Text>
+              </Pressable>
+              <Pressable
+                style={[styles.button, styles.primary, styles.flex, savingGroups && styles.disabled]}
+                onPress={saveGroups}
+                disabled={savingGroups}
+                accessibilityRole="button">
+                {savingGroups ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>Save</Text>}
+              </Pressable>
+            </View>
+          </>
+        )}
+      </View>
+
+      <View style={styles.row}>
         <Pressable
-          style={[styles.button, styles.primary]}
+          style={[styles.button, styles.secondary, styles.flex]}
           onPress={() => shareLink(trail.name, trailLink(trail.id))}
           accessibilityRole="button">
-          <Text style={styles.primaryText}>Share link</Text>
+          <Text style={styles.secondaryText}>Send link</Text>
         </Pressable>
         {canDelete && (
-          <Pressable style={[styles.button, styles.secondary]} onPress={remove} accessibilityRole="button">
+          <Pressable style={[styles.button, styles.secondary, styles.flex]} onPress={remove} accessibilityRole="button">
             <Text style={styles.deleteText}>Delete</Text>
           </Pressable>
         )}
       </View>
+      <Text style={styles.fine}>Links only open for members of the groups this trail is shared with.</Text>
       {error && <Text style={styles.error}>{error}</Text>}
 
       <Text style={styles.sectionHeading}>Recent activity</Text>
@@ -149,23 +312,35 @@ export default function CommunityTrailScreen() {
 }
 
 const styles = StyleSheet.create({
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
+  flex: { flex: 1 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 14 },
   header: { gap: 14, marginBottom: 2 },
   mapWrap: { height: 300, borderRadius: 14, overflow: 'hidden', borderWidth: 1, borderColor: COLORS.border },
   card: { backgroundColor: COLORS.card, borderRadius: 14, padding: 16, gap: 6, borderWidth: 1, borderColor: COLORS.border },
   name: { fontSize: 20, fontWeight: '700', color: COLORS.ink },
   sectionTitle: { fontWeight: '700', color: COLORS.ink, marginBottom: 4 },
   sectionHeading: { fontSize: 17, fontWeight: '700', color: COLORS.ink, marginTop: 6 },
-  detail: { color: COLORS.ink },
+  detail: { color: COLORS.ink, lineHeight: 20 },
   detailLabel: { color: COLORS.muted },
+  bold: { fontWeight: '700' },
   warn: { color: COLORS.record, fontWeight: '700' },
   description: { color: COLORS.ink, marginTop: 6, lineHeight: 20 },
-  muted: { color: COLORS.muted, fontSize: 13, marginBottom: 6 },
-  actions: { flexDirection: 'row', gap: 10 },
-  button: { flex: 1, paddingVertical: 12, borderRadius: 10, alignItems: 'center' },
+  muted: { color: COLORS.muted, fontSize: 13 },
+  message: { color: COLORS.ink, textAlign: 'center', maxWidth: 420, lineHeight: 21 },
+  fine: { color: COLORS.muted, fontSize: 12, textAlign: 'center' },
+  issue: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 },
+  dot: { width: 10, height: 10, borderRadius: 5 },
+  clear: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: COLORS.border },
+  clearText: { color: COLORS.forest, fontWeight: '700', fontSize: 13 },
+  row: { flexDirection: 'row', gap: 10 },
+  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  link: { color: COLORS.forest, fontWeight: '700' },
+  button: { paddingVertical: 12, paddingHorizontal: 18, borderRadius: 10, alignItems: 'center' },
   primary: { backgroundColor: COLORS.forest },
   primaryText: { color: '#fff', fontWeight: '700', fontSize: 16 },
   secondary: { backgroundColor: '#fff', borderWidth: 1, borderColor: COLORS.border },
+  secondaryText: { color: COLORS.forest, fontWeight: '700', fontSize: 16 },
   deleteText: { color: COLORS.record, fontWeight: '700', fontSize: 16 },
+  disabled: { opacity: 0.6 },
   error: { color: COLORS.record },
 });

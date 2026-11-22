@@ -4,18 +4,33 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { FeedList } from '@/components/feed-list';
 import { COLORS } from '@/constants/colors';
 import { useAuth } from '@/lib/auth';
+import { useMyGroups } from '@/lib/use-my-groups';
 
-/** What neighbors have been up to: shared trails, trail reports, work days, photos. */
+/** What your groups have been up to: shared trails, trail reports, work days, photos. */
 export default function FeedScreen() {
   const router = useRouter();
   const { ready, userId } = useAuth();
+  const myGroups = useMyGroups();
+
+  if (ready && !userId) {
+    return (
+      <View style={styles.page}>
+        <View style={styles.banner}>
+          <Text style={styles.bannerText}>Sign in to see what your groups have been up to.</Text>
+          <Pressable onPress={() => router.push('/account')} accessibilityRole="button" style={styles.bannerButton}>
+            <Text style={styles.bannerButtonText}>Sign in</Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
 
   const header =
-    ready && !userId ? (
+    myGroups.data?.length === 0 ? (
       <View style={styles.banner}>
-        <Text style={styles.bannerText}>Sign in to share your trails and say thanks to neighbors.</Text>
-        <Pressable onPress={() => router.push('/account')} accessibilityRole="button" style={styles.bannerButton}>
-          <Text style={styles.bannerButtonText}>Sign in</Text>
+        <Text style={styles.bannerText}>You’ll see activity on trails shared with your groups. Join or start one.</Text>
+        <Pressable onPress={() => router.push('/groups')} accessibilityRole="button" style={styles.bannerButton}>
+          <Text style={styles.bannerButtonText}>Groups</Text>
         </Pressable>
       </View>
     ) : undefined;
@@ -23,12 +38,13 @@ export default function FeedScreen() {
   return (
     <FeedList
       header={header}
-      emptyText="No activity yet. Record a trail and share it to get things started!"
+      emptyText="No activity yet. Record a trail and share it with a group to get things started!"
     />
   );
 }
 
 const styles = StyleSheet.create({
+  page: { padding: 16, maxWidth: 720, width: '100%', alignSelf: 'center' },
   banner: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -8,7 +8,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
   View,
@@ -23,8 +22,10 @@ import { formatDistance, formatDuration, formatElevation, trackStats, type Track
 import { stopRecording } from '@/lib/recording/recorder';
 import { trackStore } from '@/lib/recording/store';
 import type { Difficulty, LocalTrail } from '@/lib/recording/types';
+import { GroupPicker } from '@/components/group-picker';
 import { useAuth } from '@/lib/auth';
 import { shareTrail } from '@/lib/community';
+import { defaultGroupSelection, useMyGroups } from '@/lib/use-my-groups';
 
 export default function SaveTrailScreen() {
   const router = useRouter();
@@ -35,8 +36,10 @@ export default function SaveTrailScreen() {
   const [description, setDescription] = useState('');
   const [saving, setSaving] = useState(false);
   const { userId } = useAuth();
-  const [share, setShare] = useState(true);
-  const shareNow = userId != null && share;
+  const myGroups = useMyGroups();
+  const [pickedGroups, setPickedGroups] = useState<string[] | null>(null);
+  const groupIds = defaultGroupSelection(pickedGroups, myGroups.data);
+  const shareNow = userId != null && groupIds.length > 0;
 
   useEffect(() => {
     Promise.all([trackStore.getActivePoints(), trackStore.getActiveStartedAt()]).then(([p, s]) => {
@@ -73,7 +76,7 @@ export default function SaveTrailScreen() {
     let shareFailed = false;
     if (shareNow) {
       try {
-        await shareTrail(trail);
+        await shareTrail(trail, groupIds);
       } catch {
         shareFailed = true;
       }
@@ -153,16 +156,14 @@ export default function SaveTrailScreen() {
             />
 
             {userId && (
-              <View style={styles.shareRow}>
-                <View style={styles.flex}>
-                  <Text style={styles.label}>Share with neighbors</Text>
-                  <Text style={styles.hint}>Shows on everyone’s map and in Recent activity.</Text>
-                </View>
-                <Switch
-                  value={share}
-                  onValueChange={setShare}
-                  trackColor={{ true: COLORS.moss }}
-                  accessibilityLabel="Share with neighbors"
+              <View style={styles.shareBlock}>
+                <Text style={styles.label}>Share with groups</Text>
+                <Text style={styles.hint}>Members of the groups you tick see it on their map and in Recent activity.</Text>
+                <GroupPicker
+                  groups={myGroups.data}
+                  error={myGroups.error}
+                  selected={groupIds}
+                  onChange={setPickedGroups}
                 />
               </View>
             )}
@@ -183,8 +184,8 @@ export default function SaveTrailScreen() {
           {userId
             ? shareNow
               ? 'A copy is also kept on this device.'
-              : 'Saved on this device only. You can share it later.'
-            : 'Saved on this device. Sign in to share trails with neighbors.'}
+              : 'Saved on this device only. You can share it with a group later.'
+            : 'Saved on this device. Sign in to share trails with your groups.'}
         </Text>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -216,7 +217,7 @@ const styles = StyleSheet.create({
   danger: { backgroundColor: 'transparent' },
   dangerText: { color: COLORS.record, fontWeight: '600' },
   warning: { color: COLORS.record, backgroundColor: '#fbeeec', padding: 12, borderRadius: 10 },
-  shareRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 8 },
+  shareBlock: { gap: 4, marginTop: 8 },
   hint: { color: COLORS.muted, fontSize: 12 },
   footnote: { color: COLORS.muted, fontSize: 12, textAlign: 'center' },
 });

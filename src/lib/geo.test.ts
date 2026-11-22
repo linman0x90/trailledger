@@ -8,8 +8,10 @@ import {
   formatDistance,
   formatDuration,
   formatElevation,
+  nearestPoint,
   smoothElevations,
   toLineStringZEwkt,
+  toPointZEwkt,
   trackStats,
   type TrackPoint,
 } from './geo.ts';
@@ -99,5 +101,25 @@ describe('formatting', () => {
     assert.equal(formatElevation(null), '–');
     assert.equal(formatDuration(65_000), '1:05');
     assert.equal(formatDuration(2 * 3_600_000 + 5 * 60_000), '2h 05m');
+  });
+});
+
+describe('nearestPoint', () => {
+  it('finds the closest point and its distance', () => {
+    const points = [
+      { lat: 47.2, lon: -123.1 },
+      { lat: 47.21, lon: -123.1 },
+      { lat: 47.22, lon: -123.1 },
+    ];
+    const hit = nearestPoint(points, { lat: 47.2105, lon: -123.1 });
+    assert.equal(hit?.point, points[1]);
+    assert.ok(hit && hit.distanceM > 50 && hit.distanceM < 60);
+    assert.equal(nearestPoint([], { lat: 0, lon: 0 }), null);
+  });
+});
+
+describe('toPointZEwkt', () => {
+  it('writes lon lat ele, defaulting elevation to 0', () => {
+    assert.equal(toPointZEwkt({ lat: 47.2, lon: -123.1, ele: null }), 'SRID=4326;POINT Z (-123.1000000 47.2000000 0.0)');
   });
 });

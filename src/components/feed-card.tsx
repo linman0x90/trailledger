@@ -3,7 +3,7 @@ import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { COLORS } from '@/constants/colors';
-import { photoUrl, type FeedItem, type NoteKind } from '@/lib/community';
+import type { FeedItem, FeedPhoto, NoteKind } from '@/lib/community';
 import { formatDistance, formatElevation } from '@/lib/geo';
 import { formatDay, timeAgo } from '@/lib/time';
 
@@ -90,7 +90,12 @@ export function FeedCard({ item, now, viewerId, onThanks, hideTrail = false }: P
     : undefined;
   const isOwn = viewerId != null && viewerId === item.actor_id;
   const line = summary(item);
-  const photo = item.kind === 'photo' && item.details.storage_path ? photoUrl(item.details.storage_path) : null;
+  const photos: FeedPhoto[] =
+    item.kind === 'photo' && item.details.storage_path
+      ? [{ storage_path: item.details.storage_path, width: item.details.width ?? null, height: item.details.height ?? null, url: item.details.url }]
+      : item.kind === 'note'
+        ? (item.details.photos ?? [])
+        : [];
   const resolved = item.kind === 'note' && item.details.resolved;
 
   return (
@@ -124,13 +129,28 @@ export function FeedCard({ item, now, viewerId, onThanks, hideTrail = false }: P
           {item.body}
         </Text>
       )}
-      {photo && (
+      {photos.length === 1 && photos[0].url && (
         <Image
-          source={{ uri: photo }}
-          style={[styles.photo, { aspectRatio: item.details.width && item.details.height ? item.details.width / item.details.height : 4 / 3 }]}
+          source={{ uri: photos[0].url, cacheKey: photos[0].storage_path }}
+          style={[styles.photo, { aspectRatio: photos[0].width && photos[0].height ? photos[0].width / photos[0].height : 4 / 3 }]}
           contentFit="cover"
           accessibilityLabel={item.body ?? 'Trail photo'}
         />
+      )}
+      {photos.length > 1 && (
+        <View style={styles.grid}>
+          {photos.map((p) =>
+            p.url ? (
+              <Image
+                key={p.storage_path}
+                source={{ uri: p.url, cacheKey: p.storage_path }}
+                style={styles.gridPhoto}
+                contentFit="cover"
+                accessibilityLabel="Trail photo"
+              />
+            ) : null,
+          )}
+        </View>
       )}
       {resolved && <Text style={styles.resolved}>✓ Resolved</Text>}
 
@@ -173,6 +193,8 @@ const styles = StyleSheet.create({
   body: { color: COLORS.ink, lineHeight: 20 },
   quoted: { color: COLORS.muted, fontStyle: 'italic' },
   photo: { width: '100%', borderRadius: 10, backgroundColor: '#eee' },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
+  gridPhoto: { width: '49%', aspectRatio: 1, borderRadius: 8, backgroundColor: '#eee' },
   resolved: { color: COLORS.moss, fontWeight: '600', fontSize: 13 },
   footer: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 2 },
   thanks: {

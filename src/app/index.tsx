@@ -14,6 +14,7 @@ import { toLineString } from '@/lib/geo';
 import { useLocalTrailLines } from '@/lib/recording/use-local-trails';
 import { useTrackRecorder } from '@/lib/recording/use-track-recorder';
 import { REGION } from '@/lib/region';
+import { useMyGroups } from '@/lib/use-my-groups';
 import { useSharedTrailLines } from '@/lib/use-shared-trails';
 
 export default function MapScreen() {
@@ -24,6 +25,8 @@ export default function MapScreen() {
   const recorder = useTrackRecorder();
   const localTrails = useLocalTrailLines();
   const sharedTrails = useSharedTrailLines();
+  const myGroups = useMyGroups();
+  const requests = myGroups.data?.reduce((sum, g) => sum + g.pending_count, 0) ?? 0;
 
   useEffect(() => {
     // On web the browser prompts when the user taps the locate button instead.
@@ -77,6 +80,20 @@ export default function MapScreen() {
           <Pressable style={styles.chip} onPress={() => router.push('/trails')} accessibilityRole="button">
             <Text style={styles.chipText}>My trails</Text>
           </Pressable>
+          {userId && (
+            <Pressable
+              style={styles.chip}
+              onPress={() => router.push('/groups')}
+              accessibilityRole="button"
+              accessibilityLabel={requests ? `Groups, ${requests} join requests` : 'Groups'}>
+              <Text style={styles.chipText}>Groups</Text>
+              {requests > 0 && (
+                <View style={styles.badge}>
+                  <Text style={styles.badgeText}>{requests}</Text>
+                </View>
+              )}
+            </Pressable>
+          )}
           {ready &&
             (userId ? (
               <Pressable
@@ -123,6 +140,19 @@ const styles = StyleSheet.create({
   buttons: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center', gap: 6, flexShrink: 1 },
   chip: { backgroundColor: glass, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 10 },
   chipText: { color: COLORS.forest, fontWeight: '700' },
+  badge: {
+    position: 'absolute',
+    top: -6,
+    right: -6,
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    paddingHorizontal: 5,
+    backgroundColor: COLORS.record,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeText: { color: '#fff', fontWeight: '800', fontSize: 11 },
   avatarButton: { borderRadius: 21, borderWidth: 2, borderColor: '#fff' },
   bottom: { position: 'absolute', left: 16, right: 16, alignItems: 'center' },
   bottomInner: { width: '100%', maxWidth: 520 },

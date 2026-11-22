@@ -13,9 +13,13 @@ import { loadTrailStyle } from '@/lib/map-style';
 import { REGION } from '@/lib/region';
 
 import {
+  EMPTY_POINTS,
   EMPTY_TRAILS,
   LIVE_TRACK_COLOR,
   liveTrackData,
+  MARKER_PAINT,
+  PIN_PAINT,
+  pinData,
   TRAIL_COLOR,
   trailFromFeature,
   type TrailMapProps,
@@ -29,6 +33,9 @@ export function TrailMap({
   initialBounds,
   followUser = false,
   onTrailPress,
+  markers,
+  pin,
+  onMapPress,
 }: TrailMapProps) {
   const [mapStyle, setMapStyle] = useState<StyleSpecification | string>();
 
@@ -45,7 +52,13 @@ export function TrailMap({
   }
 
   return (
-    <Map style={styles.map} mapStyle={mapStyle} compass scaleBar logo={false}>
+    <Map
+      style={styles.map}
+      mapStyle={mapStyle}
+      compass
+      scaleBar
+      logo={false}
+      onPress={onMapPress ? (event) => onMapPress(event.nativeEvent.lngLat) : undefined}>
       <Camera
         initialViewState={
           initialBounds
@@ -91,6 +104,14 @@ export function TrailMap({
           layout={{ 'line-join': 'round', 'line-cap': 'round' }}
           paint={{ 'line-color': TRAIL_COLOR, 'line-width': 3.5, 'line-dasharray': [2, 1] }}
         />
+      </GeoJSONSource>
+
+      <GeoJSONSource id="markers" data={markers ?? EMPTY_POINTS}>
+        <Layer id="markers-dot" type="circle" paint={MARKER_PAINT as never} />
+      </GeoJSONSource>
+
+      <GeoJSONSource id="pin" data={pinData(pin)}>
+        <Layer id="pin-dot" type="circle" paint={PIN_PAINT} />
       </GeoJSONSource>
 
       <GeoJSONSource id="live-track" data={liveTrackData(liveTrack)}>

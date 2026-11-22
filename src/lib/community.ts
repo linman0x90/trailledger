@@ -1,5 +1,9 @@
-import { toLineStringZEwkt, type TrackPoint } from './geo';
+import { randomUUID } from 'expo-crypto';
+
 import { PHOTO_BUCKET, SITE_URL } from './config';
+import { toLineStringZEwkt, toPointZEwkt, type TrackPoint } from './geo';
+import { setTrailGroups } from './groups';
+import type { PickedPhoto } from './pick-photos';
 import { trackStore } from './recording/store';
 import type { Difficulty, LocalTrail } from './recording/types';
 import { supabase } from './supabase';
@@ -7,6 +11,11 @@ import { supabase } from './supabase';
 export type FeedKind = 'trail' | 'note' | 'note_resolved' | 'maintenance' | 'photo';
 
 export type NoteKind = 'general' | 'hazard' | 'blowdown' | 'washout' | 'wildlife' | 'water' | 'viewpoint';
+
+/** Note kinds that count as open trail issues until someone marks them cleared. */
+export const ISSUE_KINDS: NoteKind[] = ['hazard', 'blowdown', 'washout'];
+
+export type FeedPhoto = { storage_path: string; width: number | null; height: number | null; url?: string };
 
 /** One row of the activity_feed view. */
 export type FeedItem = {
@@ -27,13 +36,18 @@ export type FeedItem = {
     difficulty?: Difficulty | null;
     note_kind?: NoteKind;
     resolved?: boolean;
+    /** Photos attached to a note. */
+    photos?: FeedPhoto[];
     work_types?: string[];
     performed_on?: string;
     hours?: number | null;
     crew?: string | null;
+    /** A photo item's own file. */
     storage_path?: string;
     width?: number | null;
     height?: number | null;
+    /** Signed address of a photo item's file. */
+    url?: string;
   };
   kudos_count: number;
   viewer_gave_kudos: boolean;
@@ -58,12 +72,40 @@ export type CommunityTrail = {
   last_maintained_on: string | null;
   open_issue_count: number;
   kudos_count: number;
+  /** Groups it's shared with (the ones the viewer belongs to, or all of them for its creator). */
+  group_ids: string[];
   points: TrackPoint[];
+};
+
+/** A note or photo on a trail's map (trail_markers view). */
+export type TrailMarker = {
+  kind: 'note' | 'photo';
+  id: string;
+  trail_id: string;
+  note_kind: NoteKind | null;
+  body: string | null;
+  resolved_at: string | null;
+  created_at: string;
+  created_by: string;
+  created_by_name: string | null;
+  lon: number;
+  lat: number;
+  storage_path: string | null;
 };
 
 export const FEED_PAGE_SIZE = 30;
 
-/** Newest community activity first. Pass the oldest created_at seen to load more. */
+/** Photos live in a private bucket; these addresses work for an hour. */
+export async function signPhotoUrls(paths: string[]): Promise<Map<string, string>> {
+  const unique = [...new Set(paths)];
+  if (!unique.length) return new Map();
+  const { data, error } = await supabase.storage.from(PHOTO_BUCKET).createSignedUrls(unique, 3600);
+  if (error) throw error;
+  const pairs = data.flatMap((d) => (d.path && d.signedUrl ? [[d.path, d.signedUrl] as const] : []));
+  return new Map(pairs);
+}
+
+/** Newest activity on the viewer's group trails first. Pass the oldest created_at seen to load more. */
 export async function fetchFeed(options: { trailId?: string; before?: string; limit?: number } = {}) {
   let query = supabase
     .from('activity_feed')
@@ -74,7 +116,22 @@ export async function fetchFeed(options: { trailId?: string; before?: string; li
   if (options.before) query = query.lt('created_at', options.before);
   const { data, error } = await query;
   if (error) throw error;
-  return data as FeedItem[];
+  const items = data as FeedItem[];
+
+  const paths = items.flatMap((i) => [
+    ...(i.details.storage_path ? [i.details.storage_path] : []),
+    ...(i.details.photos ?? []).map((p) => p.storage_path),
+  ]);
+  // A photo that can't be signed just doesn't show; the rest of the feed still loads.
+  const urls = await signPhotoUrls(paths).catch(() => new Map<string, string>());
+  return items.map((i) => ({
+    ...i,
+    details: {
+      ...i.details,
+      url: i.details.storage_path ? urls.get(i.details.storage_path) : undefined,
+      photos: i.details.photos?.map((p) => ({ ...p, url: urls.get(p.storage_path) })),
+    },
+  }));
 }
 
 /** Says thanks for a feed item, or takes it back. */
@@ -86,7 +143,7 @@ export async function setThanks(kind: FeedKind, targetId: string, give: boolean)
   if (error && error.code !== '23505') throw error;
 }
 
-/** Every shared trail's line, for the map. */
+/** Lines of every trail the viewer can see (their own and their groups'), for the map. */
 export async function fetchSharedTrailLines(): Promise<GeoJSON.FeatureCollection<GeoJSON.LineString>> {
   const { data, error } = await supabase.from('trails').select('id, name, path');
   if (error) throw error;
@@ -113,16 +170,28 @@ export async function fetchCommunityTrail(id: string): Promise<CommunityTrail | 
   return { ...(overview.data as Omit<CommunityTrail, 'points'>), points: pathToPoints(path) };
 }
 
+/** Trails shared with a group, newest first. */
+export async function fetchGroupTrails(groupId: string): Promise<Omit<CommunityTrail, 'points'>[]> {
+  const { data, error } = await supabase
+    .from('trail_overview')
+    .select('*')
+    .contains('group_ids', [groupId])
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return data as Omit<CommunityTrail, 'points'>[];
+}
+
 export async function deleteCommunityTrail(id: string) {
   const { error } = await supabase.from('trails').delete().eq('id', id);
   if (error) throw error;
 }
 
 /**
- * Publishes a trail recorded on this device. The server copy reuses the local
- * id, so retrying after a dropped connection can't create a duplicate.
+ * Uploads a trail recorded on this device and shares it with the given
+ * groups. The server copy reuses the local id, so retrying after a dropped
+ * connection can't create a duplicate.
  */
-export async function shareTrail(trail: LocalTrail): Promise<string> {
+export async function shareTrail(trail: LocalTrail, groupIds: string[]): Promise<string> {
   const { error } = await supabase.from('trails').insert({
     id: trail.id,
     name: trail.name,
@@ -132,17 +201,86 @@ export async function shareTrail(trail: LocalTrail): Promise<string> {
     recorded_at: new Date(trail.recordedAt).toISOString(),
   });
   if (error && error.code !== '23505') throw error;
+  await setTrailGroups(trail.id, groupIds, []);
   await trackStore.saveLocalTrail({ ...trail, syncStatus: 'synced', remoteId: trail.id });
   return trail.id;
 }
 
-/** Public web address of a shared trail; opens for anyone, no app or sign-in needed. */
+/** Web address of a shared trail. Only members of its groups can open it. */
 export function trailLink(id: string) {
   return `${SITE_URL}/t/${id}`;
 }
 
-export function photoUrl(storagePath: string) {
-  return supabase.storage.from(PHOTO_BUCKET).getPublicUrl(storagePath).data.publicUrl;
+export async function fetchTrailMarkers(trailId: string): Promise<TrailMarker[]> {
+  const { data, error } = await supabase
+    .from('trail_markers')
+    .select('*')
+    .eq('trail_id', trailId)
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return data as TrailMarker[];
+}
+
+/** Marks a hazard, downed tree or washout cleared (or reopens it). */
+export async function resolveNote(noteId: string, resolved = true) {
+  const { error } = await supabase.rpc('resolve_note', { note_id: noteId, resolved });
+  if (error) throw error;
+}
+
+export type Spot = { lat: number; lon: number; ele: number | null };
+
+export type NewPost = {
+  trailId: string;
+  kind: NoteKind;
+  /** With text this becomes a note (photos attached); without, each photo is posted on its own. */
+  body: string;
+  /** The pin on the map. */
+  spot: Spot;
+  /** True when the pin is the phone's GPS position rather than placed by hand. */
+  spotFromDevice: boolean;
+  photos: PickedPhoto[];
+};
+
+/** Posts a note and/or photos on a trail. */
+export async function publishPost(userId: string, post: NewPost) {
+  const body = post.body.trim();
+  let noteId: string | null = null;
+  if (body) {
+    noteId = randomUUID();
+    const { error } = await supabase.from('notes').insert({
+      id: noteId,
+      trail_id: post.trailId,
+      kind: post.kind,
+      body,
+      location: toPointZEwkt(post.spot),
+    });
+    if (error) throw error;
+  }
+
+  for (const photo of post.photos) {
+    const storagePath = `${userId}/${randomUUID()}.jpg`;
+    const bytes = await (await fetch(photo.uri)).arrayBuffer();
+    const upload = await supabase.storage
+      .from(PHOTO_BUCKET)
+      .upload(storagePath, bytes, { contentType: 'image/jpeg', upsert: false });
+    if (upload.error) throw upload.error;
+
+    const { error } = await supabase.from('photos').insert({
+      storage_path: storagePath,
+      trail_id: post.trailId,
+      note_id: noteId,
+      location: toPointZEwkt(photo.gps ?? post.spot),
+      location_source: photo.gps ? 'exif' : post.spotFromDevice ? 'device' : 'manual',
+      taken_at: photo.gps?.takenAt ? new Date(photo.gps.takenAt).toISOString() : null,
+      width: photo.width || null,
+      height: photo.height || null,
+    });
+    if (error) {
+      // Don't leave an orphaned file behind.
+      await supabase.storage.from(PHOTO_BUCKET).remove([storagePath]);
+      throw error;
+    }
+  }
 }
 
 /** Server lines carry [lon, lat, elevation]; turn them back into points for the elevation chart. */

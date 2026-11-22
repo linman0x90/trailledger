@@ -7,22 +7,37 @@ import { DEM_SOURCE_ID, loadTrailStyle } from '@/lib/map-style';
 import { REGION } from '@/lib/region';
 
 import {
+  EMPTY_POINTS,
   EMPTY_TRAILS,
   LIVE_TRACK_COLOR,
   liveTrackData,
+  MARKER_PAINT,
+  PIN_PAINT,
+  pinData,
   TRAIL_COLOR,
   trailFromFeature,
   type TrailMapProps,
 } from './trail-map-types';
 
 /** Web map, rendered with MapLibre GL JS. Supports 3D terrain via the mountain button. */
-export function TrailMap({ trails, liveTrack, initialBounds, followUser = false, onTrailPress }: TrailMapProps) {
+export function TrailMap({
+  trails,
+  liveTrack,
+  initialBounds,
+  followUser = false,
+  onTrailPress,
+  markers,
+  pin,
+  onMapPress,
+}: TrailMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  // Map click handlers are registered once; they read the latest callback from here.
+  // Map click handlers are registered once; they read the latest callbacks from here.
   const onTrailPressRef = useRef(onTrailPress);
+  const onMapPressRef = useRef(onMapPress);
   useEffect(() => {
     onTrailPressRef.current = onTrailPress;
-  }, [onTrailPress]);
+    onMapPressRef.current = onMapPress;
+  }, [onTrailPress, onMapPress]);
   const [map, setMap] = useState<MapLibreMap | null>(null);
   const geolocateRef = useRef<GeolocateControl | null>(null);
   // Only the first value matters: the map is created once.
@@ -105,6 +120,17 @@ export function TrailMap({ trails, liveTrack, initialBounds, followUser = false,
         m.on('mouseleave', 'saved-trails-casing', () => {
           m.getCanvas().style.cursor = '';
         });
+        m.addSource('markers', { type: 'geojson', data: EMPTY_POINTS });
+        m.addLayer({ id: 'markers-dot', type: 'circle', source: 'markers', paint: MARKER_PAINT as never });
+        m.addSource('pin', { type: 'geojson', data: EMPTY_POINTS });
+        m.addLayer({ id: 'pin-dot', type: 'circle', source: 'pin', paint: PIN_PAINT });
+        m.on('click', (e) => {
+          // A tap on a trail line goes to the trail handler instead.
+          if (onTrailPressRef.current && m.queryRenderedFeatures(e.point, { layers: ['saved-trails-casing'] }).length) {
+            return;
+          }
+          onMapPressRef.current?.([e.lngLat.lng, e.lngLat.lat]);
+        });
         m.addSource('live-track', { type: 'geojson', data: EMPTY_TRAILS });
         m.addLayer({
           id: 'live-track-line',
@@ -130,6 +156,14 @@ export function TrailMap({ trails, liveTrack, initialBounds, followUser = false,
   useEffect(() => {
     (map?.getSource('live-track') as GeoJSONSource | undefined)?.setData(liveTrackData(liveTrack));
   }, [map, liveTrack]);
+
+  useEffect(() => {
+    (map?.getSource('markers') as GeoJSONSource | undefined)?.setData(markers ?? EMPTY_POINTS);
+  }, [map, markers]);
+
+  useEffect(() => {
+    (map?.getSource('pin') as GeoJSONSource | undefined)?.setData(pinData(pin));
+  }, [map, pin]);
 
   // While recording, turn on the blue-dot follow mode.
   useEffect(() => {

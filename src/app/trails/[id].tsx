@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 
 import { DIFFICULTY_LABEL } from '@/components/difficulty-picker';
 import { ElevationProfile } from '@/components/elevation-profile';
+import { GroupPicker } from '@/components/group-picker';
 import { StatRow } from '@/components/stat-row';
 import { TrailMap } from '@/components/trail-map';
 import { COLORS } from '@/constants/colors';
@@ -14,6 +15,7 @@ import { boundsOf, formatDistance, formatDuration, formatElevation, toLineString
 import { trackStore } from '@/lib/recording/store';
 import type { LocalTrail } from '@/lib/recording/types';
 import { shareLink } from '@/lib/share-link';
+import { defaultGroupSelection, useMyGroups } from '@/lib/use-my-groups';
 
 export default function TrailDetailScreen() {
   const { id, shareFailed } = useLocalSearchParams<{ id: string; shareFailed?: string }>();
@@ -22,6 +24,9 @@ export default function TrailDetailScreen() {
   const [trail, setTrail] = useState<LocalTrail | null | undefined>(undefined);
   const [sharing, setSharing] = useState(false);
   const [shareError, setShareError] = useState<string | null>(null);
+  const myGroups = useMyGroups();
+  const [pickedGroups, setPickedGroups] = useState<string[] | null>(null);
+  const groupIds = defaultGroupSelection(pickedGroups, myGroups.data);
 
   useEffect(() => {
     trackStore.getLocalTrail(id).then(setTrail);
@@ -58,7 +63,7 @@ export default function TrailDetailScreen() {
     setSharing(true);
     setShareError(null);
     try {
-      await shareTrail(trail);
+      await shareTrail(trail, groupIds);
       setTrail({ ...trail, syncStatus: 'synced', remoteId: trail.id });
     } catch (e) {
       setShareError(e instanceof Error ? e.message : String(e));
@@ -71,7 +76,7 @@ export default function TrailDetailScreen() {
     const ok = await confirm(
       `Delete “${trail.name}”?`,
       trail.syncStatus === 'synced'
-        ? 'It will be removed from this device. The shared copy stays available to neighbors.'
+        ? 'It will be removed from this device. The shared copy stays available to your groups.'
         : 'It will be removed from this device.',
       'Delete',
     );
@@ -129,7 +134,7 @@ export default function TrailDetailScreen() {
       <View style={styles.card}>
         {trail.syncStatus === 'synced' ? (
           <>
-            <Text style={styles.detail}>✓ Shared with neighbors.</Text>
+            <Text style={styles.detail}>✓ Shared. Choose which groups see it on the shared page.</Text>
             <View style={styles.actions}>
               <Pressable
                 style={[styles.button, styles.primary]}
@@ -148,22 +153,36 @@ export default function TrailDetailScreen() {
         ) : (
           <>
             <Text style={styles.detail}>
-              Saved on this device only. Share it so neighbors can see it on the map, report conditions and log trail
-              work.
+              Saved on this device only. Share it with a group so its members can see it on the map, report
+              conditions and add photos.
             </Text>
+            {userId && (
+              <GroupPicker
+                groups={myGroups.data}
+                error={myGroups.error}
+                selected={groupIds}
+                onChange={setPickedGroups}
+              />
+            )}
             {shareFailed === '1' && !shareError && (
               <Text style={styles.error}>Sharing didn’t go through (no connection?). Try again when you’re online.</Text>
             )}
             {shareError && <Text style={styles.error}>{shareError}</Text>}
             <Pressable
-              style={[styles.button, styles.primary, sharing && styles.disabled]}
+              style={[styles.button, styles.primary, (sharing || (userId != null && !groupIds.length)) && styles.disabled]}
               onPress={share}
-              disabled={sharing}
+              disabled={sharing || (userId != null && !groupIds.length)}
               accessibilityRole="button">
               {sharing ? (
                 <ActivityIndicator color="#fff" />
               ) : (
-                <Text style={styles.primaryText}>{userId ? 'Share with neighbors' : 'Sign in to share'}</Text>
+                <Text style={styles.primaryText}>
+                  {!userId
+                    ? 'Sign in to share'
+                    : groupIds.length > 1
+                      ? `Share with ${groupIds.length} groups`
+                      : 'Share with group'}
+                </Text>
               )}
             </Pressable>
           </>
