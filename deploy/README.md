@@ -66,6 +66,64 @@ ssh server "cd ~/trailledger/supabase && docker compose exec -T db \
 Each has a rolled-back smoke test in `supabase/tests/`; run it the same way with
 `-v ON_ERROR_STOP=0 -v ON_ERROR_ROLLBACK=on` and compare against the EXPECT lines.
 
+## Backups
+
+`deploy/backup/backup.sh` runs nightly at 3:15 AM from linman's crontab (`deploy/backup/crontab`) and writes to
+`/media/incoming/trailledger-backups`. That folder is on raid4, a different array from `/home` (raid2), so losing
+either array alone doesn't lose the data. It is **not** off-site: a fire, theft or a bad power surge takes both.
+
+```
+trailledger-backups/
+  daily/2026-11-22/      postgres.dump  roles.sql  storage/  config.tar.gz  MANIFEST
+  weekly/  monthly/      Sunday and 1st-of-month copies (hard links, no extra space)
+  latest -> daily/...    backup.log  restore-check-history.log
+```
+
+- Kept: 14 dailies, 8 weeklies, 12 monthlies. Photos that didn't change are hard-linked between nights.
+- `config.tar.gz` contains `.env` with **every secret** (JWT secret, Google secret, tunnel token). Everything is
+  `chmod 700/600`; keep it that way, and encrypt anything copied off the server.
+- Every Sunday at 4:30 AM `restore-check.sh` restores the newest backup into a throwaway database container
+  (same Supabase image, no ports, deleted afterwards) and checks checksums, row counts and photo files.
+  Results go to `restore-check-history.log`.
+- Optional: set `PING_URL` in `~/trailledger/backup.env` (see `backup.env.example`) to a free healthchecks.io
+  check. It then emails you if a nightly backup fails, doesn't run, or a restore check fails.
+
+Install or update the scripts:
+
+```bash
+scp deploy/backup/backup.sh deploy/backup/restore-check.sh server:trailledger/bin/
+scp deploy/backup/crontab server:/tmp/trailledger.cron
+ssh server "chmod 700 ~/trailledger/bin/*.sh && crontab /tmp/trailledger.cron && rm /tmp/trailledger.cron"
+```
+
+Run by hand: `~/trailledger/bin/backup.sh` (a second run the same day replaces that day's backup), and
+`~/trailledger/bin/restore-check.sh [backup folder]`.
+
+### Restoring
+
+Rebuilding the server from a backup `B=/media/incoming/trailledger-backups/latest`:
+
+```bash
+# 1. Supabase files (setup.sh / sparse clone as originally), then the saved config and secrets.
+#    Keeping the same .env keeps existing app installs working (same keys).
+tar -xzf $B/config.tar.gz -C ~/trailledger
+cd ~/trailledger/supabase
+
+# 2. Start just the database, restore roles, then the data.
+docker compose up -d db          # wait until `docker compose ps db` shows healthy
+docker compose exec -T db psql -U supabase_admin -d postgres -q < $B/roles.sql      # "already exists" is fine
+docker compose exec -T db pg_restore -U supabase_admin -d postgres --clean --if-exists --no-comments < $B/postgres.dump
+
+# 3. Photos, then everything else.
+rsync -a $B/storage/ volumes/storage/
+sh run.sh start
+```
+
+This is the same sequence `restore-check.sh` runs every week, minus the live stack. To recover something deleted
+by mistake (one trail, say), don't restore over the live database: run `restore-check.sh`, but first comment out the
+`trap cleanup EXIT` line so the scratch container `trailledger-restore-check` stays up. Then copy the rows you need
+across with `docker exec trailledger-restore-check psql ...`, and remove it with `docker rm -f trailledger-restore-check`.
+
 ## Studio (admin dashboard)
 
 Not exposed to the internet. Open an SSH tunnel, then browse to http://localhost:8000:

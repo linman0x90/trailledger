@@ -1,0 +1,9 @@
+# TrailLedger backups. Installed on the server with `crontab deploy/backup/crontab`
+# (that replaces the whole crontab; merge by hand if there are other entries).
+PATH=/usr/local/bin:/usr/bin:/bin
+
+# Nightly backup at 3:15 AM. Progress goes to backup.log; errors from the tools are appended there too.
+15 3 * * * $HOME/trailledger/bin/backup.sh >/dev/null 2>>/media/incoming/trailledger-backups/backup.log
+
+# Sunday 4:30 AM: restore last night's backup into a throwaway database and check it.
+30 4 * * 0 { date; $HOME/trailledger/bin/restore-check.sh; echo; } >>/media/incoming/trailledger-backups/restore-check-history.log 2>&1
