@@ -14,6 +14,8 @@ export type LocalTrail = {
   createdAt: number;
   syncStatus: 'pending' | 'synced';
   remoteId: string | null;
+  /** Where `points[].ele` came from. Older trails without this used GPS. */
+  elevationSource?: 'gps' | 'dem';
 };
 
 export type LocalTrailSummary = Omit<LocalTrail, 'points'>;

@@ -4,6 +4,7 @@ import type {
   StyleSpecification,
 } from '@maplibre/maplibre-react-native';
 
+import { TERRARIUM_URL } from './dem';
 import { kv } from './kv';
 
 /** Free, keyless OpenStreetMap vector basemap (https://openfreemap.org). */
@@ -18,7 +19,7 @@ export const DEM_SOURCE_ID = 'terrain-dem';
  */
 export const DEM_SOURCE: RasterDEMSourceSpecification = {
   type: 'raster-dem',
-  tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
+  tiles: [TERRARIUM_URL],
   encoding: 'terrarium',
   tileSize: 256,
   maxzoom: 15,

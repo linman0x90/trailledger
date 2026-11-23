@@ -18,6 +18,7 @@ import { ElevationProfile } from '@/components/elevation-profile';
 import { StatRow } from '@/components/stat-row';
 import { COLORS } from '@/constants/colors';
 import { confirm } from '@/lib/confirm';
+import { ELEVATION_SOURCE_LABEL, terrainCorrectedPoints } from '@/lib/elevation';
 import { formatDistance, formatDuration, formatElevation, trackStats, type TrackPoint } from '@/lib/geo';
 import { stopRecording } from '@/lib/recording/recorder';
 import { trackStore } from '@/lib/recording/store';
@@ -41,14 +42,26 @@ export default function SaveTrailScreen() {
   const groupIds = defaultGroupSelection(pickedGroups, myGroups.data);
   const shareNow = userId != null && groupIds.length > 0;
 
+  // Terrain heights for the recorded line: undefined while loading, null if unavailable (e.g. no signal).
+  const [terrain, setTerrain] = useState<TrackPoint[] | null>();
+
   useEffect(() => {
-    Promise.all([trackStore.getActivePoints(), trackStore.getActiveStartedAt()]).then(([p, s]) => {
+    let cancelled = false;
+    Promise.all([trackStore.getActivePoints(), trackStore.getActiveStartedAt()]).then(async ([p, s]) => {
+      if (cancelled) return;
       setPoints(p);
       setStartedAt(s);
+      const corrected = p.length >= 2 ? await terrainCorrectedPoints(p) : null;
+      if (!cancelled) setTerrain(corrected);
     });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const stats = useMemo(() => trackStats(points ?? []), [points]);
+  // Use terrain heights once they're in; GPS altitude until then (or if they never arrive).
+  const shownPoints = terrain ?? points;
+  const stats = useMemo(() => trackStats(shownPoints ?? []), [shownPoints]);
   const tooShort = (points?.length ?? 0) < 2;
   const canSave = !tooShort && name.trim().length > 0 && !saving;
 
@@ -62,12 +75,13 @@ export default function SaveTrailScreen() {
       name: name.trim(),
       difficulty,
       description: description.trim() || null,
-      points,
+      points: shownPoints ?? points,
       stats,
       recordedAt: startedAt ?? points[0].t,
       createdAt: Date.now(),
       syncStatus: 'pending',
       remoteId: null,
+      elevationSource: terrain ? 'dem' : 'gps',
     };
     // Always keep a copy on the device first, so nothing is lost if sharing fails out on the trail.
     await trackStore.saveLocalTrail(trail);
@@ -120,7 +134,14 @@ export default function SaveTrailScreen() {
 
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>Elevation</Text>
-          <ElevationProfile points={points} />
+          <ElevationProfile points={shownPoints ?? points} />
+          <Text style={styles.hint}>
+            {terrain === undefined
+              ? 'Checking USGS terrain data for accurate heights…'
+              : terrain
+                ? ELEVATION_SOURCE_LABEL.dem
+                : `${ELEVATION_SOURCE_LABEL.gps} They’ll be corrected from terrain data when you share it.`}
+          </Text>
         </View>
 
         {tooShort ? (

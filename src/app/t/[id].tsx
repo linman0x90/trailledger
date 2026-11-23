@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 
 import { DIFFICULTY_LABEL } from '@/components/difficulty-picker';
 import { ElevationProfile } from '@/components/elevation-profile';
+import { ElevationSource } from '@/components/elevation-source';
 import { FeedList } from '@/components/feed-list';
 import { GroupPicker } from '@/components/group-picker';
 import { MaintenanceHistory } from '@/components/maintenance-history';
@@ -21,6 +22,7 @@ import {
   fetchTrailMarkers,
   ISSUE_KINDS,
   resolveNote,
+  correctCommunityTrailElevation,
   trailLink,
   updateCommunityTrail,
   type CommunityTrail,
@@ -332,6 +334,17 @@ export default function CommunityTrailScreen() {
       <View style={styles.card}>
         <Text style={styles.sectionTitle}>Elevation</Text>
         <ElevationProfile points={trail.points} />
+        <ElevationSource
+          source={trail.elevation_source}
+          onCorrect={
+            canEdit
+              ? async () => {
+                  await correctCommunityTrailElevation(trail);
+                  await trailQuery.reload();
+                }
+              : undefined
+          }
+        />
       </View>
 
       <View style={styles.card}>

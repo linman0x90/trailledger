@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 
 import { DIFFICULTY_LABEL } from '@/components/difficulty-picker';
 import { ElevationProfile } from '@/components/elevation-profile';
+import { ElevationSource } from '@/components/elevation-source';
 import { GroupPicker } from '@/components/group-picker';
 import { OfflineSaveButton } from '@/components/offline-save-button';
 import { TrailDetailsForm, type TrailDetails } from '@/components/trail-details-form';
@@ -11,7 +12,8 @@ import { StatRow } from '@/components/stat-row';
 import { TrailMap } from '@/components/trail-map';
 import { COLORS } from '@/constants/colors';
 import { useAuth } from '@/lib/auth';
-import { shareTrail, trailLink, updateCommunityTrail } from '@/lib/community';
+import { correctCommunityTrailElevation, shareTrail, trailLink, updateCommunityTrail } from '@/lib/community';
+import { correctLocalTrail } from '@/lib/elevation';
 import { confirm } from '@/lib/confirm';
 import { boundsOf, formatDistance, formatDuration, formatElevation, toLineString } from '@/lib/geo';
 import { trackStore } from '@/lib/recording/store';
@@ -92,6 +94,18 @@ export default function TrailDetailScreen() {
     }
   };
 
+  const correctElevation = async () => {
+    const corrected = await correctLocalTrail(trail);
+    if (!corrected) throw new Error('Couldn’t load the terrain data. Try again with a better connection.');
+    await trackStore.saveLocalTrail(corrected);
+    setTrail(corrected);
+    if (trail.syncStatus === 'synced' && userId) {
+      await correctCommunityTrailElevation({ id: trail.remoteId ?? trail.id, points: corrected.points }).catch(() =>
+        setEditNote('Corrected on this device, but the shared copy wasn’t updated. Correct it from the shared page.'),
+      );
+    }
+  };
+
   const remove = async () => {
     const ok = await confirm(
       `Delete “${trail.name}”?`,
@@ -131,6 +145,7 @@ export default function TrailDetailScreen() {
       <View style={styles.card}>
         <Text style={styles.sectionTitle}>Elevation</Text>
         <ElevationProfile points={trail.points} />
+        <ElevationSource source={trail.elevationSource ?? 'gps'} onCorrect={correctElevation} />
       </View>
 
       {editing ? (

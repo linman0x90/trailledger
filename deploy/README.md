@@ -133,6 +133,22 @@ by mistake (one trail, say), don't restore over the live database: run `restore-
 `trap cleanup EXIT` line so the scratch container `trailledger-restore-check` stays up. Then copy the rows you need
 across with `docker exec trailledger-restore-check psql ...`, and remove it with `docker rm -f trailledger-restore-check`.
 
+## Correcting trail elevations
+
+The app replaces the phone's GPS altitude with USGS terrain heights when a trail is saved, or when it's shared if
+the terrain data couldn't be reached at save time. Shared trails still on GPS heights (`trails.elevation_source =
+'gps'`) can be fixed by their creator from the trail page, or all at once from here (needs Node 23+ locally):
+
+```bash
+ssh server "cd ~/trailledger/supabase && docker compose exec -T db psql -U supabase_admin -d postgres -At -c \
+  \"select coalesce(json_agg(json_build_object('id', id, 'name', name, 'path', extensions.st_asgeojson(path)::json)), '[]')
+    from public.trails where elevation_source = 'gps'\"" | node scripts/correct-trail-elevations.mjs > fix.sql
+# Read fix.sql (one line per trail shows before/after heights), then:
+ssh server "cd ~/trailledger/supabase && docker compose exec -T db psql -U supabase_admin -d postgres -f -" < fix.sql
+```
+
+Climb, descent and the height range are recomputed by the database when the line changes.
+
 ## Studio (admin dashboard)
 
 Not exposed to the internet. Open an SSH tunnel, then browse to http://localhost:8000:

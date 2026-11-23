@@ -1,6 +1,7 @@
 import { randomUUID } from 'expo-crypto';
 
 import { PHOTO_BUCKET, SITE_URL } from './config';
+import { correctLocalTrail, terrainCorrectedPoints } from './elevation';
 import { toLineStringZEwkt, toPointZEwkt, type TrackPoint } from './geo';
 import { setTrailGroups } from './groups';
 import type { PickedPhoto } from './pick-photos';
@@ -86,6 +87,7 @@ export type CommunityTrail = {
   kudos_count: number;
   /** Groups it's shared with (the ones the viewer belongs to, or all of them for its creator). */
   group_ids: string[];
+  elevation_source: 'gps' | 'dem';
   points: TrackPoint[];
 };
 
@@ -205,6 +207,19 @@ export async function updateCommunityTrail(
   if (local) await trackStore.saveLocalTrail({ ...local, ...details });
 }
 
+/** Replaces a shared trail's line with terrain heights (creator or moderator). The server recomputes its stats. */
+export async function correctCommunityTrailElevation(trail: Pick<CommunityTrail, 'id' | 'points'>) {
+  const points = await terrainCorrectedPoints(trail.points);
+  if (!points) throw new Error('Couldn’t load the terrain data. Try again with a better connection.');
+  const { data, error } = await supabase
+    .from('trails')
+    .update({ path: toLineStringZEwkt(points), elevation_source: 'dem' })
+    .eq('id', trail.id)
+    .select('id');
+  if (error) throw error;
+  if (!data?.length) throw new Error('Only the person who shared this trail, or a moderator, can correct it.');
+}
+
 export async function deleteCommunityTrail(id: string) {
   const { error } = await supabase.from('trails').delete().eq('id', id);
   if (error) throw error;
@@ -215,7 +230,9 @@ export async function deleteCommunityTrail(id: string) {
  * groups. The server copy reuses the local id, so retrying after a dropped
  * connection can't create a duplicate.
  */
-export async function shareTrail(trail: LocalTrail, groupIds: string[]): Promise<string> {
+export async function shareTrail(original: LocalTrail, groupIds: string[]): Promise<string> {
+  // Share terrain heights rather than GPS altitude whenever the terrain data can be reached.
+  const trail = original.elevationSource === 'dem' ? original : ((await correctLocalTrail(original)) ?? original);
   const { error } = await supabase.from('trails').insert({
     id: trail.id,
     name: trail.name,
@@ -223,6 +240,7 @@ export async function shareTrail(trail: LocalTrail, groupIds: string[]): Promise
     difficulty: trail.difficulty,
     path: toLineStringZEwkt(trail.points),
     recorded_at: new Date(trail.recordedAt).toISOString(),
+    elevation_source: trail.elevationSource ?? 'gps',
   });
   if (error && error.code !== '23505') throw error;
   await setTrailGroups(trail.id, groupIds, []);
