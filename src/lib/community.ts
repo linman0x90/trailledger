@@ -193,6 +193,18 @@ export async function fetchGroupTrails(groupId: string): Promise<Omit<CommunityT
   return data as Omit<CommunityTrail, 'points'>[];
 }
 
+/** Fixes a shared trail's name, difficulty or description (creator or moderator). Keeps this device's copy in step. */
+export async function updateCommunityTrail(
+  id: string,
+  details: { name: string; difficulty: Difficulty | null; description: string | null },
+) {
+  const { data, error } = await supabase.from('trails').update(details).eq('id', id).select('id');
+  if (error) throw error;
+  if (!data?.length) throw new Error('Only the person who shared this trail, or a moderator, can edit it.');
+  const local = await trackStore.getLocalTrail(id);
+  if (local) await trackStore.saveLocalTrail({ ...local, ...details });
+}
+
 export async function deleteCommunityTrail(id: string) {
   const { error } = await supabase.from('trails').delete().eq('id', id);
   if (error) throw error;

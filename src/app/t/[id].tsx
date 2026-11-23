@@ -10,6 +10,7 @@ import { MaintenanceHistory } from '@/components/maintenance-history';
 import { StatRow } from '@/components/stat-row';
 import { TrailMap } from '@/components/trail-map';
 import { OfflineSaveButton } from '@/components/offline-save-button';
+import { TrailDetailsForm } from '@/components/trail-details-form';
 import { TrailStatusControl } from '@/components/trail-status-control';
 import { NOTE_COLOR, type MarkerProps } from '@/components/trail-map-types';
 import { COLORS } from '@/constants/colors';
@@ -21,6 +22,7 @@ import {
   ISSUE_KINDS,
   resolveNote,
   trailLink,
+  updateCommunityTrail,
   type CommunityTrail,
   type TrailMarker,
 } from '@/lib/community';
@@ -77,6 +79,7 @@ export default function CommunityTrailScreen() {
   const workQuery = useLoader(loadWork);
 
   const [editingGroups, setEditingGroups] = useState<string[] | null>(null);
+  const [editingDetails, setEditingDetails] = useState(false);
   const [savingGroups, setSavingGroups] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -149,6 +152,8 @@ export default function CommunityTrailScreen() {
 
   const isCreator = userId === trail.created_by;
   const canDelete = isCreator || isModerator;
+  // Not from the offline copy: the edit would have nowhere to go.
+  const canEdit = (isCreator || isModerator) && !trail.offlineSavedAt;
   const groupName = new Map((allGroups.data ?? []).map((g) => [g.id, g.name]));
   const sharedWith = trail.group_ids.map((g) => groupName.get(g)).filter(Boolean) as string[];
   const openIssues = (markers ?? []).filter(
@@ -217,7 +222,14 @@ export default function CommunityTrailScreen() {
       </View>
 
       <View style={styles.card}>
-        <Text style={styles.name}>{trail.name}</Text>
+        <View style={styles.rowBetween}>
+          <Text style={[styles.name, styles.flex]}>{trail.name}</Text>
+          {canEdit && !editingDetails && (
+            <Pressable onPress={() => setEditingDetails(true)} hitSlop={8} accessibilityRole="button">
+              <Text style={styles.link}>Edit</Text>
+            </Pressable>
+          )}
+        </View>
         <Text style={styles.muted}>
           Shared by {trail.created_by_name ?? 'a neighbor'} · {new Date(trail.created_at).toLocaleDateString()}
           {trail.kudos_count > 0 ? ` · 👍 ${trail.kudos_count}` : ''}
@@ -273,6 +285,19 @@ export default function CommunityTrailScreen() {
             </View>
           ))}
         </View>
+      )}
+
+      {editingDetails && (
+        <TrailDetailsForm
+          initial={{ name: trail.name, difficulty: trail.difficulty, description: trail.description }}
+          onCancel={() => setEditingDetails(false)}
+          onSave={async (details) => {
+            await updateCommunityTrail(trail.id, details);
+            setEditingDetails(false);
+            await trailQuery.reload();
+          }}
+          note="Everyone in this trail’s groups sees the change."
+        />
       )}
 
       <View style={styles.card}>

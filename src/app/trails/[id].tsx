@@ -6,11 +6,12 @@ import { DIFFICULTY_LABEL } from '@/components/difficulty-picker';
 import { ElevationProfile } from '@/components/elevation-profile';
 import { GroupPicker } from '@/components/group-picker';
 import { OfflineSaveButton } from '@/components/offline-save-button';
+import { TrailDetailsForm, type TrailDetails } from '@/components/trail-details-form';
 import { StatRow } from '@/components/stat-row';
 import { TrailMap } from '@/components/trail-map';
 import { COLORS } from '@/constants/colors';
 import { useAuth } from '@/lib/auth';
-import { shareTrail, trailLink } from '@/lib/community';
+import { shareTrail, trailLink, updateCommunityTrail } from '@/lib/community';
 import { confirm } from '@/lib/confirm';
 import { boundsOf, formatDistance, formatDuration, formatElevation, toLineString } from '@/lib/geo';
 import { trackStore } from '@/lib/recording/store';
@@ -25,6 +26,8 @@ export default function TrailDetailScreen() {
   const { userId } = useAuth();
   const [trail, setTrail] = useState<LocalTrail | null | undefined>(undefined);
   const [sharing, setSharing] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [editNote, setEditNote] = useState<string | null>(null);
   const [shareError, setShareError] = useState<string | null>(null);
   const myGroups = useMyGroups();
   const [pickedGroups, setPickedGroups] = useState<string[] | null>(null);
@@ -74,6 +77,21 @@ export default function TrailDetailScreen() {
     }
   };
 
+  const saveDetails = async (details: TrailDetails) => {
+    const updated = { ...trail, ...details };
+    await trackStore.saveLocalTrail(updated);
+    setTrail(updated);
+    setEditing(false);
+    setEditNote(null);
+    if (trail.syncStatus === 'synced' && userId) {
+      try {
+        await updateCommunityTrail(trail.remoteId ?? trail.id, details);
+      } catch {
+        setEditNote('Saved on this device, but the shared copy wasn’t updated (no connection?). Edit it again later.');
+      }
+    }
+  };
+
   const remove = async () => {
     const ok = await confirm(
       `Delete “${trail.name}”?`,
@@ -115,23 +133,38 @@ export default function TrailDetailScreen() {
         <ElevationProfile points={trail.points} />
       </View>
 
-      <View style={styles.card}>
-        <Text style={styles.detail}>
-          <Text style={styles.detailLabel}>Recorded </Text>
-          {new Date(trail.recordedAt).toLocaleString()}
-        </Text>
-        {trail.difficulty && (
+      {editing ? (
+        <TrailDetailsForm
+          initial={{ name: trail.name, difficulty: trail.difficulty, description: trail.description }}
+          onCancel={() => setEditing(false)}
+          onSave={saveDetails}
+          note={trail.syncStatus === 'synced' ? 'Also updates the shared copy your groups see.' : undefined}
+        />
+      ) : (
+        <View style={styles.card}>
+          <View style={styles.rowBetween}>
+            <Text style={styles.detail}>
+              <Text style={styles.detailLabel}>Recorded </Text>
+              {new Date(trail.recordedAt).toLocaleString()}
+            </Text>
+            <Pressable onPress={() => setEditing(true)} hitSlop={8} accessibilityRole="button">
+              <Text style={styles.link}>Edit</Text>
+            </Pressable>
+          </View>
+          {trail.difficulty && (
+            <Text style={styles.detail}>
+              <Text style={styles.detailLabel}>Difficulty </Text>
+              {DIFFICULTY_LABEL[trail.difficulty]}
+            </Text>
+          )}
           <Text style={styles.detail}>
-            <Text style={styles.detailLabel}>Difficulty </Text>
-            {DIFFICULTY_LABEL[trail.difficulty]}
+            <Text style={styles.detailLabel}>Elevation range </Text>
+            {formatElevation(stats.minElevationM)} – {formatElevation(stats.maxElevationM)}
           </Text>
-        )}
-        <Text style={styles.detail}>
-          <Text style={styles.detailLabel}>Elevation range </Text>
-          {formatElevation(stats.minElevationM)} – {formatElevation(stats.maxElevationM)}
-        </Text>
-        {trail.description && <Text style={styles.description}>{trail.description}</Text>}
-      </View>
+          {trail.description && <Text style={styles.description}>{trail.description}</Text>}
+          {editNote && <Text style={styles.error}>{editNote}</Text>}
+        </View>
+      )}
 
       <View style={styles.card}>
         {trail.syncStatus === 'synced' ? (
@@ -209,6 +242,8 @@ const styles = StyleSheet.create({
   card: { backgroundColor: COLORS.card, borderRadius: 14, padding: 16, gap: 6, borderWidth: 1, borderColor: COLORS.border },
   sectionTitle: { fontWeight: '700', color: COLORS.ink, marginBottom: 4 },
   detail: { color: COLORS.ink },
+  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 },
+  link: { color: COLORS.forest, fontWeight: '700' },
   detailLabel: { color: COLORS.muted },
   description: { color: COLORS.ink, marginTop: 6, lineHeight: 20 },
   muted: { color: COLORS.muted, fontSize: 13, marginTop: 4 },
