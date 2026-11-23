@@ -13,7 +13,7 @@ import { useAuth } from '@/lib/auth';
 import { toLineString } from '@/lib/geo';
 import { useLocalTrailLines } from '@/lib/recording/use-local-trails';
 import { useTrackRecorder } from '@/lib/recording/use-track-recorder';
-import { REGION } from '@/lib/region';
+import { regionLabel, useRegion } from '@/lib/region';
 import { useMyGroups } from '@/lib/use-my-groups';
 import { useSharedTrailLines } from '@/lib/use-shared-trails';
 
@@ -26,6 +26,7 @@ export default function MapScreen() {
   const localTrails = useLocalTrailLines();
   const sharedTrails = useSharedTrailLines();
   const myGroups = useMyGroups();
+  const region = useRegion();
   const requests = myGroups.data?.reduce((sum, g) => sum + g.pending_count, 0) ?? 0;
 
   useEffect(() => {
@@ -61,6 +62,8 @@ export default function MapScreen() {
   return (
     <View style={styles.screen}>
       <TrailMap
+        // A new starting county (picked in settings) opens a fresh map there.
+        key={region.county.fips}
         showUserLocation={hasLocation || recording}
         trails={trails}
         liveTrack={liveTrack}
@@ -69,10 +72,14 @@ export default function MapScreen() {
       />
 
       <View style={[styles.topBar, { top: insets.top + 12 }]} pointerEvents="box-none">
-        <View style={styles.banner}>
+        <Pressable
+          style={styles.banner}
+          onPress={() => router.push('/county')}
+          accessibilityRole="button"
+          accessibilityLabel={`Starting county: ${region.county.name}. Change`}>
           <Text style={styles.title}>TrailLedger</Text>
-          <Text style={styles.subtitle}>{REGION.name}</Text>
-        </View>
+          <Text style={styles.subtitle}>{regionLabel(region.county)} ▾</Text>
+        </Pressable>
         <View style={styles.buttons} pointerEvents="box-none">
           <Pressable style={styles.chip} onPress={() => router.push('/feed')} accessibilityRole="button">
             <Text style={styles.chipText}>Recent</Text>

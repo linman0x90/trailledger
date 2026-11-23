@@ -5,7 +5,7 @@ import { boundsOf } from './geo';
 import { kv } from './kv';
 import { buildOfflineStyle, OFFLINE_MAX_ZOOM, saveOfflineStyle } from './map-style';
 import { deleteAreaData, downloadArea, offlineSupported, type AreaFiles } from './offline-download';
-import { REGION } from './region';
+import { regionAreaId, regionLabel, type County } from './region';
 import { countTiles, padBounds, type Bounds } from './tiles';
 
 export { offlineSupported };
@@ -83,15 +83,13 @@ export async function offlineTrail(trailId: string) {
 }
 
 export const trailAreaId = (trailId: string) => `trail:${trailId}`;
-export const REGION_AREA_ID = 'region';
-
 export function estimateTrailArea(trail: Pick<CommunityTrail, 'points'>) {
   const bounds = padBounds(boundsOf(trail.points)!, TRAIL_PADDING_M);
   return estimate(bounds, 8, OFFLINE_MAX_ZOOM);
 }
 
-export function estimateRegionArea() {
-  return estimate(REGION.bounds as Bounds, 7, 12);
+export function estimateRegionArea(county: County) {
+  return estimate(county.bounds as Bounds, 7, 12);
 }
 
 function estimate(bounds: Bounds, minZoom: number, maxZoom: number) {
@@ -121,9 +119,14 @@ export function saveTrailOffline(
   });
 }
 
-/** Saves an overview of the whole county: roads, towns, terrain; not trail-level detail. */
-export function saveRegionOffline() {
-  return saveArea({ id: REGION_AREA_ID, name: `${REGION.name} overview`, kind: 'region', ...estimateRegionArea() });
+/** Saves an overview of a whole county: roads, towns, terrain; not trail-level detail. */
+export function saveRegionOffline(county: County) {
+  return saveArea({
+    id: regionAreaId(county),
+    name: `${regionLabel(county)} overview`,
+    kind: 'region',
+    ...estimateRegionArea(county),
+  });
 }
 
 async function saveArea(

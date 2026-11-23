@@ -4,7 +4,7 @@ import type { GeoJSONSource, GeolocateControl, Map as MapLibreMap } from 'maplib
 import { useEffect, useRef, useState } from 'react';
 
 import { DEM_SOURCE_ID, loadTrailStyle } from '@/lib/map-style';
-import { REGION } from '@/lib/region';
+import { getRegion } from '@/lib/region';
 
 import {
   EMPTY_POINTS,
@@ -48,7 +48,7 @@ export function TrailMap({
     let created: MapLibreMap | undefined;
 
     (async () => {
-      const [maplibre, style] = await Promise.all([import('maplibre-gl'), loadTrailStyle()]);
+      const [maplibre, style, region] = await Promise.all([import('maplibre-gl'), loadTrailStyle(), getRegion()]);
       if (disposed || !containerRef.current) return;
 
       // The bundle hides the worker file MapLibre looks for next to itself;
@@ -59,9 +59,9 @@ export function TrailMap({
       created = new maplibre.Map({
         container: containerRef.current,
         style: style as import('maplibre-gl').StyleSpecification | string,
-        ...(bounds
-          ? { bounds, fitBoundsOptions: { padding: 50 } }
-          : { center: REGION.center, zoom: REGION.initialZoom }),
+        // Frame the trail if there is one, otherwise the county picked in settings.
+        bounds: bounds ?? region.bounds,
+        fitBoundsOptions: { padding: bounds ? 50 : 10 },
         minZoom: 7,
         maxPitch: 75,
       });

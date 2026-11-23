@@ -10,7 +10,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { loadTrailStyle } from '@/lib/map-style';
-import { REGION } from '@/lib/region';
+import { useRegion } from '@/lib/region';
 
 import {
   EMPTY_POINTS,
@@ -38,12 +38,14 @@ export function TrailMap({
   onMapPress,
 }: TrailMapProps) {
   const [mapStyle, setMapStyle] = useState<StyleSpecification | string>();
+  // Without a trail to frame, open on the county picked in settings (wait for it, or the camera starts elsewhere).
+  const region = useRegion();
 
   useEffect(() => {
     loadTrailStyle().then(setMapStyle);
   }, []);
 
-  if (!mapStyle) {
+  if (!mapStyle || (!initialBounds && !region.ready)) {
     return (
       <View style={styles.loading}>
         <ActivityIndicator size="large" />
@@ -63,7 +65,7 @@ export function TrailMap({
         initialViewState={
           initialBounds
             ? { bounds: initialBounds, padding: { top: 60, bottom: 60, left: 40, right: 40 } }
-            : { center: REGION.center, zoom: REGION.initialZoom }
+            : { bounds: region.county.bounds, padding: { top: 10, bottom: 10, left: 10, right: 10 } }
         }
         minZoom={7}
         trackUserLocation={followUser && showUserLocation ? 'course' : undefined}

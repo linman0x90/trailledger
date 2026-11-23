@@ -8,6 +8,7 @@ import { useAuth } from '@/lib/auth';
 import { cleanCode, isCompleteCode, looksLikeEmail } from '@/lib/email-code';
 import { sendEmailCode, verifyEmailCode } from '@/lib/email-sign-in';
 import { errorMessage } from '@/lib/error-message';
+import { useRegion } from '@/lib/region';
 
 /** Sign in with Google or an emailed code, or (when signed in) change your display name and sign out. */
 export default function AccountScreen() {
@@ -71,6 +72,7 @@ function SignedOut() {
         <Text style={styles.label}>Offline maps</Text>
         <Text style={styles.linkText}>›</Text>
       </Pressable>
+      <StartingCountyLink />
     </ScrollView>
   );
 }
@@ -202,6 +204,21 @@ function EmailSignIn() {
   );
 }
 
+/** Which county the map opens on (per device). */
+function StartingCountyLink() {
+  const router = useRouter();
+  const { county } = useRegion();
+  return (
+    <Pressable onPress={() => router.push('/county')} style={[styles.card, styles.linkCard]} accessibilityRole="link">
+      <View style={styles.flex}>
+        <Text style={styles.label}>Map starts in</Text>
+        <Text style={styles.fine}>{county.name}</Text>
+      </View>
+      <Text style={styles.linkText}>›</Text>
+    </Pressable>
+  );
+}
+
 function SignedIn() {
   const router = useRouter();
   const { profile, session, signOut, updateDisplayName } = useAuth();
@@ -276,6 +293,7 @@ function SignedIn() {
         <Text style={styles.label}>Offline maps</Text>
         <Text style={styles.linkText}>›</Text>
       </Pressable>
+      <StartingCountyLink />
 
       <Pressable onPress={signOut} style={styles.signOut} accessibilityRole="button">
         <Text style={styles.signOutText}>Sign out</Text>

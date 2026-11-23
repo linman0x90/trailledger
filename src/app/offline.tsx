@@ -9,18 +9,18 @@ import {
   estimateRegionArea,
   formatBytes,
   offlineSupported,
-  REGION_AREA_ID,
   removeOfflineArea,
   saveRegionOffline,
   useOfflineAreas,
   type OfflineArea,
 } from '@/lib/offline-maps';
-import { REGION } from '@/lib/region';
+import { regionAreaId, regionLabel, useRegion } from '@/lib/region';
 
 /** Maps saved on this device for use with no cell signal. */
 export default function OfflineMapsScreen() {
   const router = useRouter();
   const { areas, progress } = useOfflineAreas();
+  const { county } = useRegion();
   const [error, setError] = useState<string | null>(null);
 
   if (!offlineSupported()) {
@@ -31,8 +31,13 @@ export default function OfflineMapsScreen() {
     );
   }
 
-  const region = areas.find((a) => a.id === REGION_AREA_ID);
-  const regionEstimate = estimateRegionArea();
+  const regionId = regionAreaId(county);
+  const region = areas.find((a) => a.id === regionId);
+  const regionEstimate = estimateRegionArea(county);
+  // Overviews saved for counties picked earlier.
+  const otherRegions = areas
+    .filter((a) => a.kind === 'region' && a.id !== regionId)
+    .sort((a, b) => a.name.localeCompare(b.name));
   const trails = areas.filter((a) => a.kind === 'trail').sort((a, b) => a.name.localeCompare(b.name));
   const total = areas.reduce((sum, a) => sum + a.bytes, 0);
 
@@ -66,19 +71,30 @@ export default function OfflineMapsScreen() {
       {error && <Text style={styles.error}>{error}</Text>}
 
       <View style={styles.card}>
-        <Text style={styles.title}>{REGION.name} overview</Text>
+        <View style={styles.row}>
+          <Text style={styles.title}>{regionLabel(county)} overview</Text>
+          <Pressable onPress={() => router.push('/county')} hitSlop={8} accessibilityRole="button">
+            <Text style={styles.link}>Change county</Text>
+          </Pressable>
+        </View>
         <Text style={styles.muted}>
           Roads, towns, lakes and terrain for the whole county, for finding your way to a trailhead. For trail-level
           detail, save each trail from its page.
         </Text>
         <AreaRow
           area={region}
-          progress={progress[REGION_AREA_ID]}
+          progress={progress[regionId]}
           estimate={regionEstimate.bytes}
-          onSave={() => run(saveRegionOffline)}
+          onSave={() => run(() => saveRegionOffline(county))}
           onRemove={() => region && remove(region)}
         />
       </View>
+      {otherRegions.map((a) => (
+        <View key={a.id} style={styles.card}>
+          <Text style={styles.title}>{a.name}</Text>
+          <AreaRow area={a} progress={progress[a.id]} onRemove={() => remove(a)} />
+        </View>
+      ))}
 
       <Text style={styles.heading}>Trails</Text>
       {trails.length === 0 && (
