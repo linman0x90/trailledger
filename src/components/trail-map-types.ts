@@ -22,6 +22,8 @@ export type TrailMapProps = {
   initialBounds?: LngLatBounds | null;
   /** Keep the map centered on the user (while recording). */
   followUser?: boolean;
+  /** How far from the top the Map / Topo / Lidar switch sits (to clear overlays like the home banner). */
+  mapTypeTop?: number;
 };
 
 export type TrailFeatureProps = { id: string; name?: string; shared?: boolean };

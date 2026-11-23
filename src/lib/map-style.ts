@@ -1,6 +1,7 @@
 import type {
   LayerSpecification,
   RasterDEMSourceSpecification,
+  RasterSourceSpecification,
   StyleSpecification,
 } from '@maplibre/maplibre-react-native';
 
@@ -39,6 +40,98 @@ const HILLSHADE_LAYER: LayerSpecification = {
   },
 };
 
+// --- Map types: the standard map, USGS topo, and Washington lidar. ---
+
+/** Which background the map shows. The choice is kept per device (see map-type.ts). */
+export type MapType = 'standard' | 'topo' | 'lidar';
+
+export const MAP_TYPE_LABEL: Record<MapType, string> = { standard: 'Map', topo: 'Topo', lidar: 'Lidar' };
+
+const TOPO_LAYER_ID = 'usgs-topo';
+const LIDAR_LAYER_ID = 'wa-lidar';
+
+/** USGS National Map topo: contours, trails, forest roads, place names. Public domain, no key. */
+const TOPO_SOURCE: RasterSourceSpecification = {
+  type: 'raster',
+  tiles: ['https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}'],
+  tileSize: 256,
+  maxzoom: 16,
+  attribution: '<a href="https://www.usgs.gov/programs/national-geospatial-program/national-map">USGS The National Map</a>',
+};
+
+/**
+ * Washington DNR's bare-earth lidar hillshade: the ground with the trees taken
+ * away, which shows old roads, trail beds and creek channels. Drawn on request
+ * (no cached tiles), 512 px per 256 px tile so it's sharp on phone screens.
+ * Transparent where there's no lidar, including outside Washington.
+ */
+const LIDAR_SOURCE: RasterSourceSpecification = {
+  type: 'raster',
+  tiles: [
+    'https://gis.dnr.wa.gov/site1/rest/services/Public_Geology/Lidar_Hillshade/MapServer/export' +
+      '?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=512,512&format=png&transparent=true&layers=show:1&f=image',
+  ],
+  tileSize: 256,
+  // Lidar detail means nothing at state scale, and big areas are slow to draw.
+  minzoom: 9,
+  maxzoom: 18,
+  attribution: 'Lidar: <a href="https://lidarportal.dnr.wa.gov/">Washington Geological Survey</a>',
+};
+
+/** Which of our layers show for each map type. Standard is the basemap with our own shading. */
+const VISIBLE_LAYERS: Record<MapType, Record<string, boolean>> = {
+  standard: { hillshade: true, [TOPO_LAYER_ID]: false, [LIDAR_LAYER_ID]: false },
+  // The topo map has its own shading; the lidar is shading.
+  topo: { hillshade: false, [TOPO_LAYER_ID]: true, [LIDAR_LAYER_ID]: false },
+  lidar: { hillshade: false, [TOPO_LAYER_ID]: false, [LIDAR_LAYER_ID]: true },
+};
+
+/** Layer id → 'visible' | 'none' for a map type, for map.setLayoutProperty(). */
+export function mapTypeVisibility(type: MapType): [string, 'visible' | 'none'][] {
+  return Object.entries(VISIBLE_LAYERS[type]).map(([id, on]) => [id, on ? 'visible' : 'none']);
+}
+
+/** False for the plain or offline styles, which have no topo or lidar (they need a signal). */
+export function hasMapTypes(style: StyleSpecification | string | undefined): style is StyleSpecification {
+  return typeof style === 'object' && style.layers.some((l) => l.id === TOPO_LAYER_ID);
+}
+
+/** The style with a map type's layers shown and the others hidden (for maps that take a whole style). */
+export function applyMapType(style: StyleSpecification, type: MapType): StyleSpecification {
+  const visibility = new Map(mapTypeVisibility(type));
+  return {
+    ...style,
+    layers: style.layers.map((layer) => {
+      const v = visibility.get(layer.id);
+      return v ? ({ ...layer, layout: { ...layer.layout, visibility: v } } as LayerSpecification) : layer;
+    }),
+  };
+}
+
+/** Adds the topo and lidar layers, hidden until picked. Online only: they aren't saved for offline use. */
+function withMapTypes(style: StyleSpecification): StyleSpecification {
+  const layers = [...style.layers];
+  // Lidar goes over land cover but under water, rivers, roads and labels, so lakes stay blue and you can
+  // still tell where you are. Topo covers the whole basemap.
+  const firstAbove = layers.findIndex(
+    (l) =>
+      ('source-layer' in l && ['water', 'waterway', 'transportation'].includes(l['source-layer'] as string)) ||
+      l.type === 'symbol',
+  );
+  layers.splice(firstAbove === -1 ? layers.length : firstAbove, 0, {
+    id: LIDAR_LAYER_ID,
+    type: 'raster',
+    source: LIDAR_LAYER_ID,
+    layout: { visibility: 'none' },
+  });
+  layers.push({ id: TOPO_LAYER_ID, type: 'raster', source: TOPO_LAYER_ID, layout: { visibility: 'none' } });
+  return {
+    ...style,
+    sources: { ...style.sources, [TOPO_LAYER_ID]: TOPO_SOURCE, [LIDAR_LAYER_ID]: LIDAR_SOURCE },
+    layers,
+  };
+}
+
 /** Highest zoom saved for offline use; the map stretches these tiles when zoomed in further. */
 export const OFFLINE_MAX_ZOOM = 14;
 const OFFLINE_STYLE_KEY = 'trailledger.offlineStyle.v1';
@@ -59,14 +152,15 @@ async function fetchJson<T>(url: string, timeoutMs = 8000): Promise<T> {
 
 /**
  * Loads the basemap style and adds elevation: shaded relief on every platform,
- * plus a terrain entry that MapLibre GL (web) uses for 3D tilt views.
+ * plus a terrain entry that MapLibre GL (web) uses for 3D tilt views. Topo and
+ * lidar layers come along hidden; see applyMapType() / mapTypeVisibility().
  *
  * With no (or very weak) signal it falls back to the style saved with the
  * last offline map download, then to the plain basemap URL.
  */
 export async function loadTrailStyle(): Promise<StyleSpecification | string> {
   try {
-    return withElevation(await fetchJson<StyleSpecification>(BASEMAP_STYLE_URL, 6000));
+    return withMapTypes(withElevation(await fetchJson<StyleSpecification>(BASEMAP_STYLE_URL, 6000)));
   } catch (error) {
     const offline = await kv.get<StyleSpecification>(OFFLINE_STYLE_KEY);
     if (offline) return offline;

@@ -71,6 +71,8 @@ export default function MapScreen() {
         liveTrack={liveTrack}
         followUser={recorder.status === 'recording'}
         onTrailPress={openTrail}
+        // Below the TrailLedger banner.
+        mapTypeTop={insets.top + 76}
       />
 
       <View style={[styles.topBar, { top: insets.top + 12 }]} pointerEvents="box-none">

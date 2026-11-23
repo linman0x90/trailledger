@@ -3,7 +3,10 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import type { GeoJSONSource, GeolocateControl, Map as MapLibreMap } from 'maplibre-gl';
 import { useEffect, useRef, useState } from 'react';
 
-import { DEM_SOURCE_ID, loadTrailStyle } from '@/lib/map-style';
+import { DEM_SOURCE_ID, hasMapTypes, loadTrailStyle, mapTypeVisibility } from '@/lib/map-style';
+import { useMapType } from '@/lib/map-type';
+
+import { MapTypeSwitch } from './map-type-switch';
 import { getRegion } from '@/lib/region';
 
 import {
@@ -29,8 +32,12 @@ export function TrailMap({
   markers,
   pin,
   onMapPress,
+  mapTypeTop = 10,
 }: TrailMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const mapType = useMapType();
+  // Topo and lidar only exist in the online style (not the saved offline one).
+  const [typesAvailable, setTypesAvailable] = useState(false);
   // Map click handlers are registered once; they read the latest callbacks from here.
   const onTrailPressRef = useRef(onTrailPress);
   const onMapPressRef = useRef(onMapPress);
@@ -50,6 +57,7 @@ export function TrailMap({
     (async () => {
       const [maplibre, style, region] = await Promise.all([import('maplibre-gl'), loadTrailStyle(), getRegion()]);
       if (disposed || !containerRef.current) return;
+      setTypesAvailable(hasMapTypes(style));
 
       // The bundle hides the worker file MapLibre looks for next to itself;
       // scripts/copy-maplibre-worker.mjs puts a matching copy in public/.
@@ -165,10 +173,22 @@ export function TrailMap({
     (map?.getSource('pin') as GeoJSONSource | undefined)?.setData(pinData(pin));
   }, [map, pin]);
 
+  useEffect(() => {
+    if (!map || !typesAvailable) return;
+    for (const [id, visibility] of mapTypeVisibility(mapType)) {
+      if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', visibility);
+    }
+  }, [map, mapType, typesAvailable]);
+
   // While recording, turn on the blue-dot follow mode.
   useEffect(() => {
     if (map && followUser) geolocateRef.current?.trigger();
   }, [map, followUser]);
 
-  return <div ref={containerRef} style={{ position: 'absolute', inset: 0 }} />;
+  return (
+    <>
+      <div ref={containerRef} style={{ position: 'absolute', inset: 0 }} />
+      {map && <MapTypeSwitch available={typesAvailable} style={{ position: 'absolute', top: mapTypeTop, left: 10 }} />}
+    </>
+  );
 }
