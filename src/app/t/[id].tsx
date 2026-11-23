@@ -1,6 +1,6 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { DIFFICULTY_LABEL } from '@/components/difficulty-picker';
 import { ElevationProfile } from '@/components/elevation-profile';
@@ -23,6 +23,7 @@ import {
   ISSUE_KINDS,
   resolveNote,
   correctCommunityTrailElevation,
+  setTrailPublic,
   trailLink,
   updateCommunityTrail,
   type CommunityTrail,
@@ -41,7 +42,11 @@ import { errorMessage } from '@/lib/error-message';
 
 const ISSUE_LABEL: Record<string, string> = { hazard: 'Hazard', blowdown: 'Downed tree', washout: 'Washout' };
 
-/** A trail shared with the viewer's groups. This is the page share links open. */
+/**
+ * A shared trail: one in the viewer's groups, or a public one (which anyone can
+ * open, signed in or not, without its notes, photos or work log). This is the
+ * page share links open.
+ */
 export default function CommunityTrailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
@@ -49,7 +54,6 @@ export default function CommunityTrailScreen() {
 
   // With no signal, fall back to the copy saved with "Save map offline".
   const loadTrail = useCallback(async (): Promise<(CommunityTrail & { offlineSavedAt?: string }) | null> => {
-    if (!userId) return null;
     try {
       return await fetchCommunityTrail(id);
     } catch (e) {
@@ -57,6 +61,8 @@ export default function CommunityTrailScreen() {
       if (saved) return { ...saved.trail, offlineSavedAt: saved.savedAt };
       throw e;
     }
+    // Signing in or out changes what this trail shows (or whether it can be seen at all).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, userId]);
   const trailQuery = useLoader(loadTrail);
   const loadMarkers = useCallback(
@@ -83,6 +89,7 @@ export default function CommunityTrailScreen() {
   const [editingGroups, setEditingGroups] = useState<string[] | null>(null);
   const [editingDetails, setEditingDetails] = useState(false);
   const [savingGroups, setSavingGroups] = useState(false);
+  const [savingPublic, setSavingPublic] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const trail = trailQuery.data;
@@ -117,19 +124,20 @@ export default function CommunityTrailScreen() {
   );
   const bounds = useMemo(() => (trail ? boundsOf(trail.points) : null), [trail]);
 
-  if (!ready || (userId && trail === undefined && !trailQuery.error)) {
+  if (!ready || (trail === undefined && !trailQuery.error)) {
     return (
       <View style={styles.center}>
         <ActivityIndicator />
       </View>
     );
   }
-  if (!userId) {
+  if (!trail && !userId) {
     return (
       <View style={styles.center}>
         <Stack.Screen options={{ title: 'Trail' }} />
         <Text style={styles.message}>
-          Trails on TrailLedger are only visible to the groups they’re shared with. Sign in to see this one.
+          {trailQuery.error ??
+            'This trail is only visible to the groups it’s shared with, or it was removed. Sign in to see it.'}
         </Text>
         <Pressable style={[styles.button, styles.primary]} onPress={() => router.push('/account')}>
           <Text style={styles.primaryText}>Sign in</Text>
@@ -156,6 +164,8 @@ export default function CommunityTrailScreen() {
   const canDelete = isCreator || isModerator;
   // Not from the offline copy: the edit would have nowhere to go.
   const canEdit = (isCreator || isModerator) && !trail.offlineSavedAt;
+  // Copies saved offline before public trails existed have no flag; those were all members' trails.
+  const member = trail.viewer_is_member !== false;
   const groupName = new Map((allGroups.data ?? []).map((g) => [g.id, g.name]));
   const sharedWith = trail.group_ids.map((g) => groupName.get(g)).filter(Boolean) as string[];
   const openIssues = (markers ?? []).filter(
@@ -197,6 +207,28 @@ export default function CommunityTrailScreen() {
       await Promise.all([markersQuery.reload(), trailQuery.reload()]);
     } catch (e) {
       setError(errorMessage(e));
+    }
+  };
+
+  const changePublic = async (makePublic: boolean) => {
+    if (makePublic) {
+      const ok = await confirm(
+        `Make “${trail.name}” public?`,
+        'Anyone with the link can see the trail, its map, details and status, even without signing in. ' +
+          'Notes, photos and trail work stay with its groups.',
+        'Make public',
+      );
+      if (!ok) return;
+    }
+    setSavingPublic(true);
+    setError(null);
+    try {
+      await setTrailPublic(trail.id, makePublic);
+      await trailQuery.reload();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setSavingPublic(false);
     }
   };
 
@@ -257,14 +289,29 @@ export default function CommunityTrailScreen() {
 
       <TrailStatusControl trail={trail} now={trailQuery.loadedAt} onChanged={trailQuery.reload} />
 
-      <View style={styles.row}>
-        <Pressable style={[styles.button, styles.primary, styles.flex]} onPress={post} accessibilityRole="button">
-          <Text style={styles.primaryText}>Add a note or photo</Text>
-        </Pressable>
-        <Pressable style={[styles.button, styles.primary, styles.flex]} onPress={logWork} accessibilityRole="button">
-          <Text style={styles.primaryText}>Log trail work</Text>
-        </Pressable>
-      </View>
+      {member ? (
+        <View style={styles.row}>
+          <Pressable style={[styles.button, styles.primary, styles.flex]} onPress={post} accessibilityRole="button">
+            <Text style={styles.primaryText}>Add a note or photo</Text>
+          </Pressable>
+          <Pressable style={[styles.button, styles.primary, styles.flex]} onPress={logWork} accessibilityRole="button">
+            <Text style={styles.primaryText}>Log trail work</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>Public trail</Text>
+          <Text style={styles.detail}>
+            Anyone can see this trail. Condition reports, photos and trail work are shared only within the groups it
+            belongs to.
+          </Text>
+          {!userId && (
+            <Pressable onPress={() => router.push('/account')} accessibilityRole="link" hitSlop={8}>
+              <Text style={styles.link}>Sign in to record and share your own trails</Text>
+            </Pressable>
+          )}
+        </View>
+      )}
 
       {openIssues.length > 0 && (
         <View style={styles.card}>
@@ -303,16 +350,18 @@ export default function CommunityTrailScreen() {
       )}
 
       <View style={styles.card}>
-        {trail.open_issue_count > 0 && (
+        {(trail.open_issue_count ?? 0) > 0 && (
           <Text style={styles.detail}>
             <Text style={styles.detailLabel}>Open issues </Text>
             <Text style={styles.warn}>{trail.open_issue_count}</Text>
           </Text>
         )}
-        <Text style={styles.detail}>
-          <Text style={styles.detailLabel}>Last maintained </Text>
-          {trail.last_maintained_on ? formatDay(trail.last_maintained_on) : 'No work logged yet'}
-        </Text>
+        {member && (
+          <Text style={styles.detail}>
+            <Text style={styles.detailLabel}>Last maintained </Text>
+            {trail.last_maintained_on ? formatDay(trail.last_maintained_on) : 'No work logged yet'}
+          </Text>
+        )}
         {trail.difficulty && (
           <Text style={styles.detail}>
             <Text style={styles.detailLabel}>Difficulty </Text>
@@ -322,12 +371,14 @@ export default function CommunityTrailScreen() {
         {trail.description && <Text style={styles.description}>{trail.description}</Text>}
       </View>
 
-      <MaintenanceHistory
-        entries={workQuery.data}
-        viewerId={userId}
-        isModerator={isModerator}
-        onDelete={removeWork}
-      />
+      {member && (
+        <MaintenanceHistory
+          entries={workQuery.data}
+          viewerId={userId}
+          isModerator={isModerator}
+          onDelete={removeWork}
+        />
+      )}
 
       <OfflineSaveButton trail={trail} snapshot={{ trail, markers: markers ?? [] }} />
 
@@ -347,54 +398,76 @@ export default function CommunityTrailScreen() {
         />
       </View>
 
-      <View style={styles.card}>
-        <View style={styles.rowBetween}>
-          <Text style={styles.sectionTitle}>Shared with</Text>
-          {isCreator && editingGroups == null && (
-            <Pressable
-              onPress={() =>
-                setEditingGroups(trail.group_ids.filter((g) => myGroups.data?.some((mine) => mine.id === g)))
-              }
-              accessibilityRole="button"
-              hitSlop={8}>
-              <Text style={styles.link}>Change</Text>
-            </Pressable>
+      {(member || canEdit) && (
+        <View style={styles.card}>
+          <View style={styles.rowBetween}>
+            <Text style={styles.sectionTitle}>Shared with</Text>
+            {isCreator && editingGroups == null && (
+              <Pressable
+                onPress={() =>
+                  setEditingGroups(trail.group_ids.filter((g) => myGroups.data?.some((mine) => mine.id === g)))
+                }
+                accessibilityRole="button"
+                hitSlop={8}>
+                <Text style={styles.link}>Change</Text>
+              </Pressable>
+            )}
+          </View>
+          {editingGroups == null ? (
+            <Text style={styles.detail}>
+              {sharedWith.length
+                ? sharedWith.join(', ')
+                : isCreator
+                  ? 'No groups yet. Only you can see this trail.'
+                  : '—'}
+            </Text>
+          ) : (
+            <>
+              <GroupPicker
+                groups={myGroups.data}
+                error={myGroups.error}
+                selected={editingGroups}
+                onChange={setEditingGroups}
+              />
+              <View style={styles.row}>
+                <Pressable
+                  style={[styles.button, styles.secondary, styles.flex]}
+                  onPress={() => setEditingGroups(null)}
+                  accessibilityRole="button">
+                  <Text style={styles.secondaryText}>Cancel</Text>
+                </Pressable>
+                <Pressable
+                  style={[styles.button, styles.primary, styles.flex, savingGroups && styles.disabled]}
+                  onPress={saveGroups}
+                  disabled={savingGroups}
+                  accessibilityRole="button">
+                  {savingGroups ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>Save</Text>}
+                </Pressable>
+              </View>
+            </>
+          )}
+          {canEdit ? (
+            <View style={[styles.rowBetween, styles.publicRow]}>
+              <View style={styles.flex}>
+                <Text style={styles.detail}>Public</Text>
+                <Text style={styles.muted}>
+                  Anyone with the link can see the trail and its status, even without signing in. Reports, photos and
+                  trail work stay with its groups.
+                </Text>
+              </View>
+              <Switch
+                value={trail.is_public}
+                onValueChange={changePublic}
+                disabled={savingPublic}
+                trackColor={{ true: COLORS.forest }}
+                accessibilityLabel="Public"
+              />
+            </View>
+          ) : (
+            trail.is_public && <Text style={styles.muted}>Also public: anyone with the link can see the trail.</Text>
           )}
         </View>
-        {editingGroups == null ? (
-          <Text style={styles.detail}>
-            {sharedWith.length
-              ? sharedWith.join(', ')
-              : isCreator
-                ? 'No groups yet. Only you can see this trail.'
-                : '—'}
-          </Text>
-        ) : (
-          <>
-            <GroupPicker
-              groups={myGroups.data}
-              error={myGroups.error}
-              selected={editingGroups}
-              onChange={setEditingGroups}
-            />
-            <View style={styles.row}>
-              <Pressable
-                style={[styles.button, styles.secondary, styles.flex]}
-                onPress={() => setEditingGroups(null)}
-                accessibilityRole="button">
-                <Text style={styles.secondaryText}>Cancel</Text>
-              </Pressable>
-              <Pressable
-                style={[styles.button, styles.primary, styles.flex, savingGroups && styles.disabled]}
-                onPress={saveGroups}
-                disabled={savingGroups}
-                accessibilityRole="button">
-                {savingGroups ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>Save</Text>}
-              </Pressable>
-            </View>
-          </>
-        )}
-      </View>
+      )}
 
       <View style={styles.row}>
         <Pressable
@@ -409,13 +482,19 @@ export default function CommunityTrailScreen() {
           </Pressable>
         )}
       </View>
-      <Text style={styles.fine}>Links only open for members of the groups this trail is shared with.</Text>
+      <Text style={styles.fine}>
+        {trail.is_public
+          ? 'Anyone with the link can open this trail.'
+          : 'Links only open for members of the groups this trail is shared with.'}
+      </Text>
       {error && <Text style={styles.error}>{error}</Text>}
 
-      <Text style={styles.sectionHeading}>Recent activity</Text>
+      {member && <Text style={styles.sectionHeading}>Recent activity</Text>}
     </View>
   );
 
+  // Recent activity is group-only, like the notes and photos in it.
+  if (!member) return <ScrollView contentContainerStyle={styles.page}>{header}</ScrollView>;
   return <FeedList trailId={trail.id} header={header} emptyText="No reports on this trail yet." />;
 }
 
@@ -423,6 +502,8 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 14 },
   header: { gap: 14, marginBottom: 2 },
+  page: { padding: 16, maxWidth: 720, width: '100%', alignSelf: 'center' },
+  publicRow: { marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: COLORS.border, gap: 12 },
   mapWrap: { height: 300, borderRadius: 14, overflow: 'hidden', borderWidth: 1, borderColor: COLORS.border },
   card: { backgroundColor: COLORS.card, borderRadius: 14, padding: 16, gap: 6, borderWidth: 1, borderColor: COLORS.border },
   name: { fontSize: 20, fontWeight: '700', color: COLORS.ink },

@@ -82,12 +82,17 @@ export type CommunityTrail = {
   created_by_name: string | null;
   created_at: string;
   recorded_at: string | null;
+  /** Null for viewers outside its groups, who can't see the work log or notes. */
   last_maintained_on: string | null;
-  open_issue_count: number;
+  open_issue_count: number | null;
   kudos_count: number;
   /** Groups it's shared with (the ones the viewer belongs to, or all of them for its creator). */
   group_ids: string[];
   elevation_source: 'gps' | 'dem';
+  /** Anyone with the link can see it, signed in or not (not its notes, photos or work log). */
+  is_public: boolean;
+  /** In one of its groups (or its creator): can see and add notes, photos and work. */
+  viewer_is_member: boolean;
   points: TrackPoint[];
 };
 
@@ -157,7 +162,7 @@ export async function setThanks(kind: FeedKind, targetId: string, give: boolean)
   if (error && error.code !== '23505') throw error;
 }
 
-/** Lines of every trail the viewer can see (their own and their groups'), for the map. */
+/** Lines of every trail the viewer can see (their own, their groups' and public ones), for the map. */
 export async function fetchSharedTrailLines(): Promise<GeoJSON.FeatureCollection<GeoJSON.LineString>> {
   const { data, error } = await supabase.from('trails').select('id, name, status, path');
   if (error) throw error;
@@ -218,6 +223,13 @@ export async function correctCommunityTrailElevation(trail: Pick<CommunityTrail,
     .select('id');
   if (error) throw error;
   if (!data?.length) throw new Error('Only the person who shared this trail, or a moderator, can correct it.');
+}
+
+/** Makes a shared trail public or group-only again (creator or moderator). */
+export async function setTrailPublic(id: string, isPublic: boolean) {
+  const { data, error } = await supabase.from('trails').update({ is_public: isPublic }).eq('id', id).select('id');
+  if (error) throw error;
+  if (!data?.length) throw new Error('Only the person who shared this trail, or a moderator, can change who sees it.');
 }
 
 export async function deleteCommunityTrail(id: string) {

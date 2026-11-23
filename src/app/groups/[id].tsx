@@ -273,7 +273,7 @@ export default function GroupScreen() {
                 <Text style={styles.muted}>
                   {formatDistance(t.distance_m)} · {formatElevation(t.elevation_gain_m)} climb · by{' '}
                   {t.created_by_name ?? 'a neighbor'}
-                  {t.open_issue_count > 0 ? ` · ${t.open_issue_count} open issues` : ''}
+                  {(t.open_issue_count ?? 0) > 0 ? ` · ${t.open_issue_count} open issues` : ''}
                   {t.status !== 'open' ? ` · ${TRAIL_STATUS_LABEL[t.status]}` : ''}
                 </Text>
               </View>

@@ -6,34 +6,36 @@ import { fetchSharedTrailLines } from './community';
 import { kv } from './kv';
 
 /**
- * Trails the signed-in neighbor can see (their own and their groups'),
- * refreshed when the screen comes into focus. With no signal, the last loaded
- * set is used (also after an app restart); signing out hides it.
+ * Shared trails for the map, refreshed when the screen comes into focus: the
+ * signed-in neighbor's own, their groups' and public ones, or just the public
+ * ones when signed out. With no signal, the last set loaded for the same
+ * person (or for signed-out visitors) is used, also after an app restart.
  */
 export function useSharedTrailLines() {
-  const { userId } = useAuth();
-  // Remember whose trails these are, so a different (or no) account never sees them.
-  const [loaded, setLoaded] = useState<{ userId: string; lines: GeoJSON.FeatureCollection<GeoJSON.LineString> }>();
+  const { ready, userId } = useAuth();
+  // Whose trails these are, so a different account (or a signed-out visitor) never sees another's.
+  const viewer = ready ? (userId ?? 'public') : null;
+  const [loaded, setLoaded] = useState<{ viewer: string; lines: GeoJSON.FeatureCollection<GeoJSON.LineString> }>();
 
   useFocusEffect(
     useCallback(() => {
-      if (!userId) return;
+      if (!viewer) return;
       let cancelled = false;
-      const key = `trailledger.sharedLines.${userId}`;
+      const key = `trailledger.sharedLines.${viewer}`;
       fetchSharedTrailLines()
         .then((lines) => {
-          if (!cancelled) setLoaded({ userId, lines });
-          // Kept so the map still shows your groups' trails with no signal.
+          if (!cancelled) setLoaded({ viewer, lines });
+          // Kept so the map still shows these trails with no signal.
           kv.set(key, lines).catch(() => undefined);
         })
         .catch(async () => {
           const saved = await kv.get<GeoJSON.FeatureCollection<GeoJSON.LineString>>(key);
-          if (saved && !cancelled) setLoaded((current) => current ?? { userId, lines: saved });
+          if (saved && !cancelled) setLoaded((current) => current ?? { viewer, lines: saved });
         });
       return () => {
         cancelled = true;
       };
-    }, [userId]),
+    }, [viewer]),
   );
-  return loaded && loaded.userId === userId ? loaded.lines : undefined;
+  return loaded && loaded.viewer === viewer ? loaded.lines : undefined;
 }
