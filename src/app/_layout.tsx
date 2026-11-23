@@ -1,15 +1,21 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
 
 import { COLORS } from '@/constants/colors';
 import { AuthProvider } from '@/lib/auth';
 import { defineRecordingTask } from '@/lib/recording/recorder';
+import { registerServiceWorker } from '@/lib/service-worker';
 
 // The OS can wake the app just to deliver background locations, so the task
 // must be registered at module load, before any screen renders.
 defineRecordingTask();
 
 export default function RootLayout() {
+  useEffect(() => {
+    registerServiceWorker();
+  }, []);
+
   return (
     <AuthProvider>
       <StatusBar style="dark" />
@@ -22,6 +28,7 @@ export default function RootLayout() {
         <Stack.Screen name="index" options={{ headerShown: false, title: 'Map' }} />
         <Stack.Screen name="feed" options={{ title: 'Recent activity' }} />
         <Stack.Screen name="account" options={{ title: 'Account' }} />
+        <Stack.Screen name="offline" options={{ title: 'Offline maps' }} />
         <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
         <Stack.Screen name="record/save" options={{ title: 'Save trail', presentation: 'modal' }} />
         <Stack.Screen name="trails/index" options={{ title: 'My trails' }} />

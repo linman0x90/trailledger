@@ -22,6 +22,7 @@ export default function AccountScreen() {
 }
 
 function SignedOut() {
+  const router = useRouter();
   const { signInWithGoogle } = useAuth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -58,6 +59,10 @@ function SignedOut() {
           Only your name and profile picture are shown to other neighbors. Your email address is never shown.
         </Text>
       </View>
+      <Pressable onPress={() => router.push('/offline')} style={[styles.card, styles.linkCard]} accessibilityRole="link">
+        <Text style={styles.label}>Offline maps</Text>
+        <Text style={styles.linkText}>›</Text>
+      </Pressable>
     </ScrollView>
   );
 }
@@ -120,6 +125,10 @@ function SignedIn() {
 
       <Pressable onPress={() => router.push('/groups')} style={[styles.card, styles.linkCard]} accessibilityRole="link">
         <Text style={styles.label}>Your groups</Text>
+        <Text style={styles.linkText}>›</Text>
+      </Pressable>
+      <Pressable onPress={() => router.push('/offline')} style={[styles.card, styles.linkCard]} accessibilityRole="link">
+        <Text style={styles.label}>Offline maps</Text>
         <Text style={styles.linkText}>›</Text>
       </Pressable>
 

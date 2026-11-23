@@ -5,6 +5,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { DIFFICULTY_LABEL } from '@/components/difficulty-picker';
 import { ElevationProfile } from '@/components/elevation-profile';
 import { GroupPicker } from '@/components/group-picker';
+import { OfflineSaveButton } from '@/components/offline-save-button';
 import { StatRow } from '@/components/stat-row';
 import { TrailMap } from '@/components/trail-map';
 import { COLORS } from '@/constants/colors';
@@ -189,6 +190,8 @@ export default function TrailDetailScreen() {
           </>
         )}
       </View>
+
+      <OfflineSaveButton trail={{ id: trail.id, name: trail.name, points: trail.points }} />
 
       <Pressable onPress={remove} style={styles.deleteButton} accessibilityRole="button">
         <Text style={styles.deleteText}>

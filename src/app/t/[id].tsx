@@ -9,6 +9,7 @@ import { GroupPicker } from '@/components/group-picker';
 import { MaintenanceHistory } from '@/components/maintenance-history';
 import { StatRow } from '@/components/stat-row';
 import { TrailMap } from '@/components/trail-map';
+import { OfflineSaveButton } from '@/components/offline-save-button';
 import { TrailStatusControl } from '@/components/trail-status-control';
 import { NOTE_COLOR, type MarkerProps } from '@/components/trail-map-types';
 import { COLORS } from '@/constants/colors';
@@ -20,6 +21,7 @@ import {
   ISSUE_KINDS,
   resolveNote,
   trailLink,
+  type CommunityTrail,
   type TrailMarker,
 } from '@/lib/community';
 import { confirm } from '@/lib/confirm';
@@ -29,6 +31,7 @@ import { deleteMaintenance, fetchMaintenance, type MaintenanceEntry } from '@/li
 import { shareLink } from '@/lib/share-link';
 import { formatDay, timeAgo } from '@/lib/time';
 import { useLoader } from '@/lib/use-loader';
+import { offlineTrail } from '@/lib/offline-maps';
 import { useMyGroups } from '@/lib/use-my-groups';
 import { errorMessage } from '@/lib/error-message';
 
@@ -40,10 +43,27 @@ export default function CommunityTrailScreen() {
   const router = useRouter();
   const { ready, userId, isModerator } = useAuth();
 
-  const loadTrail = useCallback(() => (userId ? fetchCommunityTrail(id) : Promise.resolve(null)), [id, userId]);
+  // With no signal, fall back to the copy saved with "Save map offline".
+  const loadTrail = useCallback(async (): Promise<(CommunityTrail & { offlineSavedAt?: string }) | null> => {
+    if (!userId) return null;
+    try {
+      return await fetchCommunityTrail(id);
+    } catch (e) {
+      const saved = await offlineTrail(id);
+      if (saved) return { ...saved.trail, offlineSavedAt: saved.savedAt };
+      throw e;
+    }
+  }, [id, userId]);
   const trailQuery = useLoader(loadTrail);
   const loadMarkers = useCallback(
-    (): Promise<TrailMarker[]> => (userId ? fetchTrailMarkers(id) : Promise.resolve([])),
+    (): Promise<TrailMarker[]> =>
+      userId
+        ? fetchTrailMarkers(id).catch(async (e) => {
+            const saved = await offlineTrail(id);
+            if (saved) return saved.markers;
+            throw e;
+          })
+        : Promise.resolve([]),
     [id, userId],
   );
   const markersQuery = useLoader(loadMarkers);
@@ -213,6 +233,14 @@ export default function CommunityTrailScreen() {
         />
       </View>
 
+      {trail.offlineSavedAt && (
+        <View style={styles.offline}>
+          <Text style={styles.offlineText}>
+            No connection. Showing the copy saved on {new Date(trail.offlineSavedAt).toLocaleDateString()}.
+          </Text>
+        </View>
+      )}
+
       <TrailStatusControl trail={trail} now={trailQuery.loadedAt} onChanged={trailQuery.reload} />
 
       <View style={styles.row}>
@@ -273,6 +301,8 @@ export default function CommunityTrailScreen() {
         isModerator={isModerator}
         onDelete={removeWork}
       />
+
+      <OfflineSaveButton trail={trail} snapshot={{ trail, markers: markers ?? [] }} />
 
       <View style={styles.card}>
         <Text style={styles.sectionTitle}>Elevation</Text>
@@ -383,4 +413,6 @@ const styles = StyleSheet.create({
   deleteText: { color: COLORS.record, fontWeight: '700', fontSize: 16 },
   disabled: { opacity: 0.6 },
   error: { color: COLORS.record },
+  offline: { backgroundColor: '#fdf1dc', borderRadius: 10, padding: 12 },
+  offlineText: { color: COLORS.ink },
 });

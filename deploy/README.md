@@ -47,11 +47,20 @@ ssh server "cd ~/trailledger/supabase && sh run.sh start"
 Build, then copy the files *into* the existing `web/` folder. Don't replace the
 folder itself: Caddy's bind mount would keep pointing at the old one.
 
+`npm run build:web` (not a bare `expo export`) also stamps the build's file list into `service-worker.js`, the service
+worker that saves the app and offline maps in the browser. Without it, phones that visited before won't pick
+up the new version's files for offline use.
+
+The `test -f` checks stop a failed build (which leaves `dist/` without `index.html`) from replacing the live site.
+
 ```bash
-npx expo export --platform web
-tar -C dist -cf - . | ssh server 'cd ~/trailledger && rm -rf web.new && mkdir web.new \
-  && tar -C web.new -xf - && rsync -a --delete web.new/ web/ && rm -rf web.new'
+npm run build:web && test -f dist/index.html && tar -C dist -cf - . | ssh server 'cd ~/trailledger \
+  && rm -rf web.new && mkdir web.new && tar -C web.new -xf - && test -f web.new/index.html \
+  && rsync -a --delete web.new/ web/ && rm -rf web.new'
 ```
+
+Caddy sends `Cache-Control: no-cache` for everything except the content-hashed files in `/_expo/static/`, so
+Cloudflare re-checks the page and service worker on every request and a deploy is visible immediately.
 
 ## Database migrations
 

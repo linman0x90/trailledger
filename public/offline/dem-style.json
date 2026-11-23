@@ -1,0 +1,14 @@
+{
+  "version": 8,
+  "name": "TrailLedger elevation (offline download only)",
+  "sources": {
+    "terrain-dem": {
+      "type": "raster-dem",
+      "tiles": ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"],
+      "encoding": "terrarium",
+      "tileSize": 256,
+      "maxzoom": 14
+    }
+  },
+  "layers": [{ "id": "hillshade", "type": "hillshade", "source": "terrain-dem" }]
+}
