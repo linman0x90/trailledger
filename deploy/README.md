@@ -167,6 +167,8 @@ Sign in with `DASHBOARD_USERNAME` / `DASHBOARD_PASSWORD` from the server's `.env
 | `CLOUDFLARE_TUNNEL_TOKEN` | Token from Cloudflare Zero Trust → Networks → Tunnels |
 | `COMPOSE_PROFILES=tunnel` | Starts the cloudflared container once the token is set |
 
-Email sign-in is off (`ENABLE_EMAIL_SIGNUP=false`) until SMTP is configured
-(`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_ADMIN_EMAIL`, `SMTP_SENDER_NAME`).
-Phone sign-in is off.
+Auth emails (sign-in links, confirmations) go out through the deathgrab.com Google Workspace account:
+`SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`, `SMTP_USER` = the Workspace account, `SMTP_PASS` = an app password
+for it (needs 2-Step Verification), `SMTP_ADMIN_EMAIL=noreply@deathgrab.com` (must be that account or one of its
+aliases, or Gmail rewrites the From), `SMTP_SENDER_NAME=TrailLedger`. Limit: about 2,000 emails a day.
+`ENABLE_EMAIL_SIGNUP=true`. Phone sign-in is off.
