@@ -19,12 +19,13 @@ export async function sendEmailCode(email: string) {
   if (error) fail(error);
 }
 
-/** Signs in with the code from the email. */
+/** Signs in with the code from the email. Resolves with the signed-in user. */
 export async function verifyEmailCode(email: string, code: string) {
-  const { error } = await supabase.auth.verifyOtp({
+  const { data, error } = await supabase.auth.verifyOtp({
     email: email.trim().toLowerCase(),
     token: cleanCode(code),
     type: 'email',
   });
   if (error) fail(error);
+  return data.user;
 }

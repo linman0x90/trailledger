@@ -30,11 +30,15 @@ function SignedOut() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Signing in is a step on the way somewhere; land on the map (back to it, if it's underneath).
+  const toMap = () => router.dismissTo('/');
+
   const signIn = async () => {
     setBusy(true);
     setError(null);
     try {
-      await signInWithGoogle();
+      // On the web this leaves for Google and comes back to the map; on phones it finishes here.
+      if (await signInWithGoogle()) toMap();
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -63,7 +67,7 @@ function SignedOut() {
           <Text style={styles.fine}>or</Text>
           <View style={styles.dividerLine} />
         </View>
-        <EmailSignIn />
+        <EmailSignIn onSignedIn={toMap} />
         <Text style={styles.fine}>
           Only your name and profile picture are shown to other neighbors. Your email address is never shown.
         </Text>
@@ -78,7 +82,7 @@ function SignedOut() {
 }
 
 /** Email a 6-digit code, then type it in. Works the same on phones, in browsers and in the home-screen app. */
-function EmailSignIn() {
+function EmailSignIn({ onSignedIn }: { onSignedIn: () => void }) {
   const [email, setEmail] = useState('');
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [code, setCode] = useState('');
@@ -114,8 +118,13 @@ function EmailSignIn() {
       setNotice('A new code is on its way. Use the newest email.');
     });
 
-  // On success the auth state changes and the account screen switches to the signed-in view.
-  const verify = () => run(() => verifyEmailCode(sentTo!, code));
+  // Returning neighbors go on to the map. A brand-new account stays here: the signed-in view
+  // asks what neighbors should call them (until then they're named after their email address).
+  const verify = () =>
+    run(async () => {
+      const user = await verifyEmailCode(sentTo!, code);
+      if (user?.user_metadata?.name) onSignedIn();
+    });
 
   if (!sentTo) {
     const canSend = looksLikeEmail(email) && !busy;
