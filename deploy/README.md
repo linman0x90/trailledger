@@ -172,3 +172,13 @@ Auth emails (sign-in links, confirmations) go out through the deathgrab.com Goog
 for it (needs 2-Step Verification), `SMTP_ADMIN_EMAIL=noreply@deathgrab.com` (must be that account or one of its
 aliases, or Gmail rewrites the From), `SMTP_SENDER_NAME=TrailLedger`. Limit: about 2,000 emails a day.
 `ENABLE_EMAIL_SIGNUP=true`. Phone sign-in is off.
+
+Email sign-in works by code: the app asks for an address, the server emails a 6-digit code, the person types it in
+(no links, so it works the same in the browser, the home-screen app and the phone apps). The email's wording lives in
+`deploy/email-templates/sign-in-code.html` (Go template; `{{ .Token }}` is the code). Caddy serves it to the auth
+server at `http://caddy/email-templates/…` on the Docker network only. To change it:
+
+```bash
+scp deploy/email-templates/sign-in-code.html server:trailledger/supabase/volumes/proxy/trailledger/email-templates/
+ssh server "cd ~/trailledger/supabase && docker compose restart auth"
+```

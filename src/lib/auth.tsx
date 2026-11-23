@@ -78,6 +78,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .single();
       if (error) throw error;
       setProfile(data as Profile);
+      // Remember that a name was chosen, so email sign-ups aren't asked again.
+      // Best effort: the profile above is what neighbors see.
+      await supabase.auth.updateUser({ data: { name: name.trim() } }).catch(() => {});
     },
     [userId],
   );

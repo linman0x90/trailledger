@@ -26,6 +26,14 @@ services:
       GOTRUE_EXTERNAL_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOTRUE_EXTERNAL_GOOGLE_SECRET: ${GOOGLE_SECRET:-}
       GOTRUE_EXTERNAL_GOOGLE_REDIRECT_URI: ${API_EXTERNAL_URL}/callback
+      # Email sign-in sends a 6-digit code (the app has people type it in) instead of
+      # Supabase's default link-only emails. New accounts get the "confirmation" email,
+      # returning ones the "magic link" email; both use the same template. Caddy serves
+      # the templates to the auth server over the internal Docker network only.
+      GOTRUE_MAILER_TEMPLATES_MAGIC_LINK: http://caddy/email-templates/sign-in-code.html
+      GOTRUE_MAILER_TEMPLATES_CONFIRMATION: http://caddy/email-templates/sign-in-code.html
+      GOTRUE_MAILER_SUBJECTS_MAGIC_LINK: Your TrailLedger sign-in code
+      GOTRUE_MAILER_SUBJECTS_CONFIRMATION: Your TrailLedger sign-in code
 
   caddy:
     container_name: trailledger-caddy
@@ -37,6 +45,7 @@ services:
     volumes:
       - ./volumes/proxy/trailledger/Caddyfile:/etc/caddy/Caddyfile:ro
       - ../web:/srv/web:ro
+      - ./volumes/proxy/trailledger/email-templates:/srv/email-templates:ro
       - trailledger_caddy_data:/data
       - trailledger_caddy_config:/config
 

@@ -5,9 +5,11 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, 
 import { Avatar } from '@/components/avatar';
 import { COLORS } from '@/constants/colors';
 import { useAuth } from '@/lib/auth';
+import { cleanCode, isCompleteCode, looksLikeEmail } from '@/lib/email-code';
+import { sendEmailCode, verifyEmailCode } from '@/lib/email-sign-in';
 import { errorMessage } from '@/lib/error-message';
 
-/** Sign in with Google, or (when signed in) change your display name and sign out. */
+/** Sign in with Google or an emailed code, or (when signed in) change your display name and sign out. */
 export default function AccountScreen() {
   const auth = useAuth();
 
@@ -55,6 +57,12 @@ function SignedOut() {
           {busy ? <ActivityIndicator color={COLORS.ink} /> : <Text style={styles.googleText}>Continue with Google</Text>}
         </Pressable>
         {error && <Text style={styles.error}>{error}</Text>}
+        <View style={styles.dividerRow}>
+          <View style={styles.dividerLine} />
+          <Text style={styles.fine}>or</Text>
+          <View style={styles.dividerLine} />
+        </View>
+        <EmailSignIn />
         <Text style={styles.fine}>
           Only your name and profile picture are shown to other neighbors. Your email address is never shown.
         </Text>
@@ -67,6 +75,133 @@ function SignedOut() {
   );
 }
 
+/** Email a 6-digit code, then type it in. Works the same on phones, in browsers and in the home-screen app. */
+function EmailSignIn() {
+  const [email, setEmail] = useState('');
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const run = async (action: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await action();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const send = () =>
+    run(async () => {
+      await sendEmailCode(email);
+      setSentTo(email.trim());
+      setCode('');
+    });
+
+  const resend = () =>
+    run(async () => {
+      if (!sentTo) return;
+      await sendEmailCode(sentTo);
+      setCode('');
+      setNotice('A new code is on its way. Use the newest email.');
+    });
+
+  // On success the auth state changes and the account screen switches to the signed-in view.
+  const verify = () => run(() => verifyEmailCode(sentTo!, code));
+
+  if (!sentTo) {
+    const canSend = looksLikeEmail(email) && !busy;
+    return (
+      <View style={styles.emailBlock}>
+        <Text style={styles.label}>Sign in with email</Text>
+        <TextInput
+          value={email}
+          onChangeText={setEmail}
+          placeholder="you@example.com"
+          placeholderTextColor="#9b968b"
+          style={styles.input}
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="email"
+          textContentType="emailAddress"
+          inputMode="email"
+          returnKeyType="send"
+          onSubmitEditing={canSend ? send : undefined}
+          maxLength={254}
+        />
+        <Pressable
+          onPress={send}
+          disabled={!canSend}
+          style={[styles.primary, !canSend && styles.disabled]}
+          accessibilityRole="button">
+          {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>Email me a sign-in code</Text>}
+        </Pressable>
+        <Text style={styles.fine}>New here? The same code creates your account.</Text>
+        {error && <Text style={styles.error}>{error}</Text>}
+      </View>
+    );
+  }
+
+  const canVerify = isCompleteCode(code) && !busy;
+  return (
+    <View style={styles.emailBlock}>
+      <Text style={styles.label}>Enter the code we emailed you</Text>
+      <Text style={styles.text}>
+        Sent to <Text style={styles.strong}>{sentTo}</Text>. It can take a minute to arrive. Check spam if you don’t see
+        it.
+      </Text>
+      <TextInput
+        value={code}
+        onChangeText={(t) => setCode(cleanCode(t))}
+        placeholder="123456"
+        placeholderTextColor="#9b968b"
+        style={[styles.input, styles.codeInput]}
+        keyboardType="number-pad"
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        textContentType="oneTimeCode"
+        maxLength={10}
+        autoFocus
+        returnKeyType="done"
+        onSubmitEditing={canVerify ? verify : undefined}
+        accessibilityLabel="Sign-in code"
+      />
+      <Pressable
+        onPress={verify}
+        disabled={!canVerify}
+        style={[styles.primary, !canVerify && styles.disabled]}
+        accessibilityRole="button">
+        {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>Sign in</Text>}
+      </Pressable>
+      {error && <Text style={styles.error}>{error}</Text>}
+      {notice && <Text style={styles.fine}>{notice}</Text>}
+      <View style={styles.linkRow}>
+        <Pressable onPress={resend} disabled={busy} hitSlop={8} accessibilityRole="button">
+          <Text style={styles.link}>Send a new code</Text>
+        </Pressable>
+        <Pressable
+          onPress={() => {
+            setSentTo(null);
+            setError(null);
+            setNotice(null);
+          }}
+          disabled={busy}
+          hitSlop={8}
+          accessibilityRole="button">
+          <Text style={styles.link}>Use a different email</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
 function SignedIn() {
   const router = useRouter();
   const { profile, session, signOut, updateDisplayName } = useAuth();
@@ -74,8 +209,13 @@ function SignedIn() {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
+  // Email sign-ups start out named after their address ("pat" from pat@…); ask them to pick a real name.
+  const needsName = session?.user.app_metadata.provider === 'email' && !session.user.user_metadata?.name;
+
   const currentName = name ?? profile?.display_name ?? '';
-  const changed = name != null && name.trim() !== profile?.display_name && name.trim().length > 0;
+  // A new email account may keep its suggested name; saving it still counts as choosing.
+  const changed =
+    currentName.trim().length > 0 && (needsName || (name != null && name.trim() !== profile?.display_name));
 
   const save = async () => {
     setSaving(true);
@@ -102,8 +242,13 @@ function SignedIn() {
         </View>
       </View>
 
-      <View style={styles.card}>
-        <Text style={styles.label}>Name shown to neighbors</Text>
+      <View style={[styles.card, needsName && styles.highlight]}>
+        <Text style={styles.label}>{needsName ? 'What should neighbors call you?' : 'Name shown to neighbors'}</Text>
+        {needsName && (
+          <Text style={styles.fine}>
+            We filled in the start of your email address. Change it to the name your neighbors know you by.
+          </Text>
+        )}
         <TextInput
           value={currentName}
           onChangeText={setName}
@@ -158,6 +303,14 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
   },
   googleText: { fontWeight: '700', fontSize: 16, color: COLORS.ink },
+  dividerRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  dividerLine: { flex: 1, height: 1, backgroundColor: COLORS.border },
+  emailBlock: { gap: 10 },
+  strong: { fontWeight: '700' },
+  codeInput: { fontSize: 22, letterSpacing: 6, textAlign: 'center' },
+  linkRow: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 },
+  link: { color: COLORS.forest, fontWeight: '700' },
+  highlight: { borderColor: COLORS.forest, borderWidth: 2 },
   pressed: { opacity: 0.7 },
   error: { color: COLORS.record },
   label: { fontWeight: '600', color: COLORS.ink },

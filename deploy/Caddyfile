@@ -11,6 +11,18 @@
 :80 {
 	encode zstd gzip
 
+	# Email templates for the auth server. Only answered for requests addressed to
+	# http://caddy/ on the Docker network; through the tunnel the Host is the public
+	# name, so these paths fall through to the web app like any unknown path.
+	@emailTemplates {
+		path /email-templates/*
+		host caddy
+	}
+	handle @emailTemplates {
+		root * /srv
+		file_server
+	}
+
 	@supabase path /auth/v1/* /rest/v1/* /storage/v1/* /realtime/v1/* /functions/v1/* /graphql/v1*
 	handle @supabase {
 		reverse_proxy api-gw:8000
