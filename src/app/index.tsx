@@ -15,6 +15,7 @@ import { useLocalTrailLines } from '@/lib/recording/use-local-trails';
 import { useTrackRecorder } from '@/lib/recording/use-track-recorder';
 import { regionLabel, useRegion } from '@/lib/region';
 import { useMyGroups } from '@/lib/use-my-groups';
+import { useUnreadActivity } from '@/lib/unread-activity';
 import { useSharedTrailLines } from '@/lib/use-shared-trails';
 
 export default function MapScreen() {
@@ -27,6 +28,7 @@ export default function MapScreen() {
   const sharedTrails = useSharedTrailLines();
   const myGroups = useMyGroups();
   const region = useRegion();
+  const unread = useUnreadActivity();
   const requests = myGroups.data?.reduce((sum, g) => sum + g.pending_count, 0) ?? 0;
 
   useEffect(() => {
@@ -81,8 +83,13 @@ export default function MapScreen() {
           <Text style={styles.subtitle}>{regionLabel(region.county)} ▾</Text>
         </Pressable>
         <View style={styles.buttons} pointerEvents="box-none">
-          <Pressable style={styles.chip} onPress={() => router.push('/feed')} accessibilityRole="button">
+          <Pressable
+            style={styles.chip}
+            onPress={() => router.push('/feed')}
+            accessibilityRole="button"
+            accessibilityLabel={unread ? 'Recent, new activity' : 'Recent'}>
             <Text style={styles.chipText}>Recent</Text>
+            {unread && <View style={styles.dot} />}
           </Pressable>
           <Pressable style={styles.chip} onPress={() => router.push('/trails')} accessibilityRole="button">
             <Text style={styles.chipText}>My trails</Text>
@@ -160,6 +167,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   badgeText: { color: '#fff', fontWeight: '800', fontSize: 11 },
+  dot: {
+    position: 'absolute',
+    top: -3,
+    right: -3,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: COLORS.record,
+    borderWidth: 2,
+    borderColor: '#fff',
+  },
   avatarButton: { borderRadius: 21, borderWidth: 2, borderColor: '#fff' },
   bottom: { position: 'absolute', left: 16, right: 16, alignItems: 'center' },
   bottomInner: { width: '100%', maxWidth: 520 },

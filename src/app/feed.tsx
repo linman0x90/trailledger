@@ -1,9 +1,11 @@
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { FeedList } from '@/components/feed-list';
 import { COLORS } from '@/constants/colors';
 import { useAuth } from '@/lib/auth';
+import { markActivitySeen } from '@/lib/unread-activity';
 import { useMyGroups } from '@/lib/use-my-groups';
 
 /** What your groups have been up to: shared trails, trail reports, work days, photos. */
@@ -11,6 +13,13 @@ export default function FeedScreen() {
   const router = useRouter();
   const { ready, userId } = useAuth();
   const myGroups = useMyGroups();
+
+  // Opening Recent clears the dot on the map's Recent button.
+  useFocusEffect(
+    useCallback(() => {
+      if (userId) markActivitySeen(userId).catch(() => undefined);
+    }, [userId]),
+  );
 
   if (ready && !userId) {
     return (
