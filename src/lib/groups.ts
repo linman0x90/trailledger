@@ -6,7 +6,8 @@ export type Group = {
   id: string;
   name: string;
   description: string | null;
-  created_by: string;
+  /** Null once its creator has deleted their account. */
+  created_by: string | null;
   created_at: string;
   /** Approved members. */
   member_count: number;

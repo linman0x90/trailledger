@@ -15,7 +15,8 @@ export type MaintenanceEntry = {
   description: string | null;
   hours: number | null;
   crew: string | null;
-  created_by: string;
+  /** Null once its author has deleted their account (and left their work for their groups). */
+  created_by: string | null;
   created_at: string;
   profile: { display_name: string } | null;
   photos: FeedPhoto[];

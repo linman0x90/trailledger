@@ -307,6 +307,9 @@ function SignedIn() {
       <Pressable onPress={signOut} style={styles.signOut} accessibilityRole="button">
         <Text style={styles.signOutText}>Sign out</Text>
       </Pressable>
+      <Pressable onPress={() => router.push('/delete-account')} style={styles.deleteLink} accessibilityRole="link">
+        <Text style={styles.fine}>Delete account</Text>
+      </Pressable>
     </ScrollView>
   );
 }
@@ -358,4 +361,5 @@ const styles = StyleSheet.create({
   linkText: { color: COLORS.muted, fontSize: 22 },
   signOut: { alignItems: 'center', paddingVertical: 12 },
   signOutText: { color: COLORS.record, fontWeight: '600' },
+  deleteLink: { alignItems: 'center', paddingBottom: 12 },
 });

@@ -61,7 +61,7 @@ export function MaintenanceHistory({ entries, viewerId, isModerator, onDelete }:
               )}
             </View>
           )}
-          {(e.created_by === viewerId || isModerator) && (
+          {((viewerId != null && e.created_by === viewerId) || isModerator) && (
             <Pressable onPress={() => onDelete(e)} accessibilityRole="button" hitSlop={6} style={styles.delete}>
               <Text style={styles.deleteText}>Delete</Text>
             </Pressable>

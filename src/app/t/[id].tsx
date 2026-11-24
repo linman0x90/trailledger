@@ -160,7 +160,8 @@ export default function CommunityTrailScreen() {
     );
   }
 
-  const isCreator = userId === trail.created_by;
+  // A trail whose author deleted their account has no creator; a signed-out viewer has no id either.
+  const isCreator = userId != null && userId === trail.created_by;
   const canDelete = isCreator || isModerator;
   // Not from the offline copy: the edit would have nowhere to go.
   const canEdit = (isCreator || isModerator) && !trail.offlineSavedAt;

@@ -78,7 +78,8 @@ export type CommunityTrail = {
   elevation_loss_m: number;
   min_elevation_m: number | null;
   max_elevation_m: number | null;
-  created_by: string;
+  /** Null once its author has deleted their account (and left the trail for their groups). */
+  created_by: string | null;
   created_by_name: string | null;
   created_at: string;
   recorded_at: string | null;
