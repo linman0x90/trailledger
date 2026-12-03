@@ -36,7 +36,14 @@ export function useLocalTrailLines() {
             .map((t) => ({
               type: 'Feature',
               id: t!.id,
-              properties: { id: t!.id, name: t!.name, shared: false },
+              properties: {
+                id: t!.id,
+                name: t!.name,
+                shared: false,
+                difficulty: t!.difficulty,
+                distanceM: t!.stats.distanceM,
+                gainM: t!.stats.elevationGainM,
+              },
               geometry: toLineString(t!.points),
             })),
         });

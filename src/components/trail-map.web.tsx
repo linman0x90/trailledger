@@ -13,10 +13,12 @@ import {
   EMPTY_POINTS,
   EMPTY_TRAILS,
   LIVE_TRACK_COLOR,
+  glowFilter,
   liveTrackData,
   MARKER_PAINT,
   PIN_PAINT,
   pinData,
+  TRAIL_GLOW_PAINT,
   TRAIL_LINE_COLOR,
   trailFromFeature,
   type TrailMapProps,
@@ -29,6 +31,7 @@ export function TrailMap({
   initialBounds,
   followUser = false,
   onTrailPress,
+  highlightId,
   markers,
   pin,
   onMapPress,
@@ -46,6 +49,8 @@ export function TrailMap({
     onMapPressRef.current = onMapPress;
   }, [onTrailPress, onMapPress]);
   const [map, setMap] = useState<MapLibreMap | null>(null);
+  // The trail under the mouse pointer, which glows like the selected one.
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
   const geolocateRef = useRef<GeolocateControl | null>(null);
   // Only the first value matters: the map is created once.
   const initialBoundsRef = useRef(initialBounds);
@@ -95,6 +100,14 @@ export function TrailMap({
         const lineLayout = { 'line-join': 'round', 'line-cap': 'round' } as const;
         m.addSource('saved-trails', { type: 'geojson', data: EMPTY_TRAILS });
         m.addLayer({
+          id: 'saved-trails-glow',
+          type: 'line',
+          source: 'saved-trails',
+          filter: glowFilter([]) as never,
+          layout: lineLayout,
+          paint: TRAIL_GLOW_PAINT,
+        });
+        m.addLayer({
           id: 'saved-trails-casing',
           type: 'line',
           source: 'saved-trails',
@@ -122,11 +135,14 @@ export function TrailMap({
           const trail = trailFromFeature(e.features?.[0]);
           if (trail) onTrailPressRef.current?.(trail);
         });
-        m.on('mouseenter', 'saved-trails-casing', () => {
-          if (onTrailPressRef.current) m.getCanvas().style.cursor = 'pointer';
+        m.on('mousemove', 'saved-trails-casing', (e) => {
+          if (!onTrailPressRef.current) return;
+          m.getCanvas().style.cursor = 'pointer';
+          setHoveredId(trailFromFeature(e.features?.[0])?.id ?? null);
         });
         m.on('mouseleave', 'saved-trails-casing', () => {
           m.getCanvas().style.cursor = '';
+          setHoveredId(null);
         });
         m.addSource('markers', { type: 'geojson', data: EMPTY_POINTS });
         m.addLayer({ id: 'markers-dot', type: 'circle', source: 'markers', paint: MARKER_PAINT as never });
@@ -160,6 +176,10 @@ export function TrailMap({
   useEffect(() => {
     (map?.getSource('saved-trails') as GeoJSONSource | undefined)?.setData(trails ?? EMPTY_TRAILS);
   }, [map, trails]);
+
+  useEffect(() => {
+    map?.setFilter('saved-trails-glow', glowFilter([hoveredId, highlightId]) as never);
+  }, [map, hoveredId, highlightId]);
 
   useEffect(() => {
     (map?.getSource('live-track') as GeoJSONSource | undefined)?.setData(liveTrackData(liveTrack));

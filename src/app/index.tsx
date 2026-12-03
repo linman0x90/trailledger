@@ -7,7 +7,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/avatar';
 import { RecordPanel } from '@/components/record-panel';
 import { TrailMap } from '@/components/trail-map';
-import type { TrailFeatureProps } from '@/components/trail-map-types';
+import { findTrail, type TrailFeatureProps } from '@/components/trail-map-types';
+import { TrailPeek } from '@/components/trail-peek';
 import { COLORS } from '@/constants/colors';
 import { useAuth } from '@/lib/auth';
 import { toLineString } from '@/lib/geo';
@@ -30,6 +31,8 @@ export default function MapScreen() {
   const region = useRegion();
   const unread = useUnreadActivity();
   const requests = myGroups.data?.reduce((sum, g) => sum + g.pending_count, 0) ?? 0;
+  // The trail whose card is open. Looked up in the current lines so the card stays up to date.
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   useEffect(() => {
     // On web the browser prompts when the user taps the locate button instead.
@@ -51,15 +54,28 @@ export default function MapScreen() {
     [sharedTrails, localTrails],
   );
 
+  const selected = useMemo(() => findTrail(trails, selectedId), [trails, selectedId]);
+
   const openTrail = useCallback(
     (trail: TrailFeatureProps) => {
-      // Don't navigate away mid-recording by accident.
-      if (recorder.status === 'recording') return;
       if (trail.shared) router.push({ pathname: '/t/[id]', params: { id: trail.id } });
       else router.push({ pathname: '/trails/[id]', params: { id: trail.id } });
     },
-    [recorder.status, router],
+    [router],
   );
+
+  // First tap shows the trail's card; tapping the same trail again opens it.
+  const pressTrail = useCallback(
+    (trail: TrailFeatureProps) => {
+      // Don't navigate away mid-recording by accident.
+      if (recorder.status === 'recording') return;
+      if (trail.id === selectedId) openTrail(trail);
+      else setSelectedId(trail.id);
+    },
+    [recorder.status, selectedId, openTrail],
+  );
+  const closeCard = useCallback(() => setSelectedId(null), []);
+  const showCard = selected != null && recorder.status !== 'recording';
 
   return (
     <View style={styles.screen}>
@@ -70,7 +86,9 @@ export default function MapScreen() {
         trails={trails}
         liveTrack={liveTrack}
         followUser={recorder.status === 'recording'}
-        onTrailPress={openTrail}
+        onTrailPress={pressTrail}
+        onMapPress={closeCard}
+        highlightId={showCard ? selected.id : null}
         // Below the TrailLedger banner.
         mapTypeTop={insets.top + 76}
       />
@@ -129,6 +147,7 @@ export default function MapScreen() {
 
       <View style={[styles.bottom, { bottom: insets.bottom + 24 }]} pointerEvents="box-none">
         <View style={styles.bottomInner} pointerEvents="box-none">
+          {showCard && <TrailPeek trail={selected} onOpen={() => openTrail(selected)} onClose={closeCard} />}
           <RecordPanel recorder={recorder} onFinish={() => router.push('/record/save')} />
         </View>
       </View>
@@ -182,5 +201,5 @@ const styles = StyleSheet.create({
   },
   avatarButton: { borderRadius: 21, borderWidth: 2, borderColor: '#fff' },
   bottom: { position: 'absolute', left: 16, right: 16, alignItems: 'center' },
-  bottomInner: { width: '100%', maxWidth: 520 },
+  bottomInner: { width: '100%', maxWidth: 520, gap: 10 },
 });

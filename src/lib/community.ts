@@ -165,14 +165,34 @@ export async function setThanks(kind: FeedKind, targetId: string, give: boolean)
 
 /** Lines of every trail the viewer can see (their own, their groups' and public ones), for the map. */
 export async function fetchSharedTrailLines(): Promise<GeoJSON.FeatureCollection<GeoJSON.LineString>> {
-  const { data, error } = await supabase.from('trails').select('id, name, status, path');
+  const { data, error } = await supabase
+    .from('trails')
+    .select('id, name, status, difficulty, distance_m, elevation_gain_m, path');
   if (error) throw error;
+  type Row = {
+    id: string;
+    name: string;
+    status: TrailStatus;
+    difficulty: Difficulty | null;
+    distance_m: number;
+    elevation_gain_m: number;
+    path: GeoJSON.LineString;
+  };
   return {
     type: 'FeatureCollection',
-    features: (data as { id: string; name: string; status: TrailStatus; path: GeoJSON.LineString }[]).map((t) => ({
+    features: (data as Row[]).map((t) => ({
       type: 'Feature',
       id: t.id,
-      properties: { id: t.id, name: t.name, shared: true, status: t.status },
+      // What the map's trail card shows (see TrailFeatureProps).
+      properties: {
+        id: t.id,
+        name: t.name,
+        shared: true,
+        status: t.status,
+        difficulty: t.difficulty,
+        distanceM: t.distance_m,
+        gainM: t.elevation_gain_m,
+      },
       geometry: t.path,
     })),
   };

@@ -17,10 +17,12 @@ import {
   EMPTY_POINTS,
   EMPTY_TRAILS,
   LIVE_TRACK_COLOR,
+  glowFilter,
   liveTrackData,
   MARKER_PAINT,
   PIN_PAINT,
   pinData,
+  TRAIL_GLOW_PAINT,
   TRAIL_LINE_COLOR,
   trailFromFeature,
   type TrailMapProps,
@@ -35,6 +37,7 @@ export function TrailMap({
   initialBounds,
   followUser = false,
   onTrailPress,
+  highlightId,
   markers,
   pin,
   onMapPress,
@@ -97,6 +100,13 @@ export function TrailMap({
                 }
               : undefined
           }>
+          <Layer
+            id="saved-trails-glow"
+            type="line"
+            filter={glowFilter([highlightId]) as never}
+            layout={{ 'line-join': 'round', 'line-cap': 'round' }}
+            paint={TRAIL_GLOW_PAINT}
+          />
           <Layer
             id="saved-trails-casing"
             type="line"

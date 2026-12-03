@@ -10,6 +10,8 @@ export type TrailMapProps = {
   trails?: GeoJSON.FeatureCollection<GeoJSON.LineString>;
   /** Called when a trail line is tapped. */
   onTrailPress?: (trail: TrailFeatureProps) => void;
+  /** A trail to draw with a glow, e.g. the one whose card is open. */
+  highlightId?: string | null;
   /** Notes and photos, drawn as colored dots. */
   markers?: GeoJSON.FeatureCollection<GeoJSON.Point, MarkerProps>;
   /** A single highlighted spot, e.g. where a new note will go. [lon, lat]. */
@@ -26,7 +28,15 @@ export type TrailMapProps = {
   mapTypeTop?: number;
 };
 
-export type TrailFeatureProps = { id: string; name?: string; shared?: boolean };
+export type TrailFeatureProps = {
+  id: string;
+  name?: string;
+  shared?: boolean;
+  status?: 'open' | 'caution' | 'closed';
+  difficulty?: 'easy' | 'moderate' | 'hard' | null;
+  distanceM?: number;
+  gainM?: number;
+};
 
 export type MarkerProps = { kind: 'note' | 'photo'; note_kind: string | null; resolved: boolean };
 
@@ -34,8 +44,39 @@ export type MarkerProps = { kind: 'note' | 'photo'; note_kind: string | null; re
 export function trailFromFeature(feature: GeoJSON.Feature | undefined): TrailFeatureProps | null {
   const props = feature?.properties;
   if (!props || typeof props.id !== 'string') return null;
-  // Web map features stringify booleans.
-  return { id: props.id, name: props.name, shared: props.shared === true || props.shared === 'true' };
+  const num = (v: unknown) => (v == null || v === '' || !Number.isFinite(Number(v)) ? undefined : Number(v));
+  return {
+    id: props.id,
+    name: props.name,
+    // Web map features may stringify booleans.
+    shared: props.shared === true || props.shared === 'true',
+    status: ['open', 'caution', 'closed'].includes(props.status) ? props.status : undefined,
+    difficulty: ['easy', 'moderate', 'hard'].includes(props.difficulty) ? props.difficulty : null,
+    distanceM: num(props.distanceM),
+    gainM: num(props.gainM),
+  };
+}
+
+/** Finds a trail by id in the map's collection. */
+export function findTrail(
+  trails: GeoJSON.FeatureCollection<GeoJSON.LineString> | undefined,
+  id: string | null | undefined,
+): TrailFeatureProps | null {
+  if (!id || !trails) return null;
+  return trailFromFeature(trails.features.find((f) => f.properties?.id === id));
+}
+
+/** A soft yellow halo drawn under a hovered or selected trail. */
+export const TRAIL_GLOW_PAINT = {
+  'line-color': '#FFC21A',
+  'line-width': 20,
+  'line-blur': 4,
+  'line-opacity': 0.95,
+};
+
+/** Map filter for the glow layer: only the given trails (none when empty). */
+export function glowFilter(ids: (string | null | undefined)[]) {
+  return ['in', ['get', 'id'], ['literal', ids.filter((id): id is string => !!id)]];
 }
 
 export const TRAIL_COLOR = '#C0392B';
