@@ -30,6 +30,26 @@ npx expo run:ios     # build and run on iOS (needs a Mac), or use EAS Build
 The map uses MapLibre Native, which is not included in Expo Go, so phones need a
 development build (`npx expo run:android`, or `npx eas-cli@latest build --profile development`).
 
+### Android phone, built on Windows
+
+One-time setup, all per-user (no admin):
+
+- Java 17 (Temurin zip) unpacked in `%LOCALAPPDATA%\Programs\jdk17`
+- Android command-line tools in `%LOCALAPPDATA%\Android\Sdk\cmdline-tools\latest`, then
+  `android sdk install platform-tools platforms/android-37.0 build-tools/37.0.0 ndk/27.1.12297006 cmake/3.31.6`
+  (versions from `node_modules/react-native/gradle/libs.versions.toml`)
+- On the phone: Developer options → USB debugging on; plug in and tap Allow
+
+Then, with the phone plugged in:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\android.ps1
+```
+
+It installs the app and starts the dev server; code changes reload on the phone.
+CMake 3.31.6 is needed because the ninja in the default CMake 3.22.1 fails on the
+long paths react-native-worklets creates under this folder.
+
 ## Map data
 
 - Basemap: [OpenFreeMap](https://openfreemap.org) (OpenStreetMap data), no API key
