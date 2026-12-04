@@ -9,6 +9,7 @@ import { FeedList } from '@/components/feed-list';
 import { GroupPicker } from '@/components/group-picker';
 import { MaintenanceHistory } from '@/components/maintenance-history';
 import { StatRow } from '@/components/stat-row';
+import { TrailCover } from '@/components/trail-cover';
 import { TrailMap } from '@/components/trail-map';
 import { OfflineSaveButton } from '@/components/offline-save-button';
 import { TrailDetailsForm } from '@/components/trail-details-form';
@@ -173,6 +174,9 @@ export default function CommunityTrailScreen() {
     (m) => m.kind === 'note' && m.note_kind && ISSUE_KINDS.includes(m.note_kind) && !m.resolved_at,
   );
   const now = markersQuery.loadedAt;
+  const trailPhotos = (markers ?? [])
+    .filter((m) => m.kind === 'photo' && m.storage_path)
+    .map((m) => ({ id: m.id, storage_path: m.storage_path! }));
 
   const remove = async () => {
     const ok = await confirm(`Delete “${trail.name}”?`, 'It will be removed for every group it’s shared with.', 'Delete');
@@ -257,6 +261,14 @@ export default function CommunityTrailScreen() {
       </View>
 
       <View style={styles.card}>
+        <TrailCover
+          trailId={trail.id}
+          coverId={trail.cover_photo_id ?? null}
+          coverPath={trail.cover_photo_path ?? null}
+          photos={trailPhotos}
+          canEdit={canEdit}
+          onChanged={trailQuery.reload}
+        />
         <View style={styles.rowBetween}>
           <Text style={[styles.name, styles.flex]}>{trail.name}</Text>
           {canEdit && !editingDetails && (

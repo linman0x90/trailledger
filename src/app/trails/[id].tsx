@@ -10,14 +10,22 @@ import { OfflineSaveButton } from '@/components/offline-save-button';
 import { TrailDetailsForm, type TrailDetails } from '@/components/trail-details-form';
 import { StatRow } from '@/components/stat-row';
 import { TrailMap } from '@/components/trail-map';
+import { TrailPhotoPicker } from '@/components/trail-photo-picker';
 import { COLORS } from '@/constants/colors';
 import { useAuth } from '@/lib/auth';
-import { correctCommunityTrailElevation, shareTrail, trailLink, updateCommunityTrail } from '@/lib/community';
+import {
+  correctCommunityTrailElevation,
+  setTrailCover,
+  shareTrail,
+  trailLink,
+  updateCommunityTrail,
+} from '@/lib/community';
 import { correctLocalTrail } from '@/lib/elevation';
 import { confirm } from '@/lib/confirm';
 import { boundsOf, formatDistance, formatDuration, formatElevation, toLineString } from '@/lib/geo';
 import { trackStore } from '@/lib/recording/store';
-import type { LocalTrail } from '@/lib/recording/types';
+import { deleteTrailPhotos } from '@/lib/recording/trail-photos';
+import type { LocalTrail, TrailPhoto } from '@/lib/recording/types';
 import { shareLink } from '@/lib/share-link';
 import { defaultGroupSelection, useMyGroups } from '@/lib/use-my-groups';
 import { errorMessage } from '@/lib/error-message';
@@ -31,6 +39,7 @@ export default function TrailDetailScreen() {
   const [editing, setEditing] = useState(false);
   const [editNote, setEditNote] = useState<string | null>(null);
   const [shareError, setShareError] = useState<string | null>(null);
+  const [photoNote, setPhotoNote] = useState<string | null>(null);
   const myGroups = useMyGroups();
   const [pickedGroups, setPickedGroups] = useState<string[] | null>(null);
   const groupIds = defaultGroupSelection(pickedGroups, myGroups.data);
@@ -106,6 +115,25 @@ export default function TrailDetailScreen() {
     }
   };
 
+  const changePhotos = async (photos: TrailPhoto[], coverPhotoId: string | null) => {
+    const shared = trail.syncStatus === 'synced';
+    // Photos taken off an unshared trail are gone for good.
+    if (!shared) deleteTrailPhotos(trail.photos?.filter((p) => !photos.some((kept) => kept.id === p.id)));
+    const updated = { ...trail, photos, coverPhotoId };
+    await trackStore.saveLocalTrail(updated);
+    setTrail(updated);
+    setPhotoNote(null);
+    // The shared copy's photos have the same ids as these.
+    if (shared && coverPhotoId && userId) {
+      try {
+        await setTrailCover(trail.remoteId ?? trail.id, coverPhotoId);
+      } catch {
+        setPhotoNote('Changed on this device, but not on the shared page (no connection?). Change it there later.');
+      }
+    }
+  };
+  const lastPoint = trail.points.at(-1);
+
   const remove = async () => {
     const ok = await confirm(
       `Delete “${trail.name}”?`,
@@ -141,6 +169,23 @@ export default function TrailDetailScreen() {
           ]}
         />
       </View>
+
+      {(trail.syncStatus !== 'synced' || (trail.photos?.length ?? 0) > 0) && (
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>Photos</Text>
+          <TrailPhotoPicker
+            photos={trail.photos ?? []}
+            coverId={trail.coverPhotoId ?? null}
+            onChange={changePhotos}
+            fallback={lastPoint ? { lat: lastPoint.lat, lon: lastPoint.lon, ele: lastPoint.ele } : null}
+            canAddRemove={trail.syncStatus !== 'synced'}
+          />
+          {trail.syncStatus === 'synced' && (
+            <Text style={styles.muted}>To add photos to a shared trail, post them from its shared page.</Text>
+          )}
+          {photoNote && <Text style={styles.error}>{photoNote}</Text>}
+        </View>
+      )}
 
       <View style={styles.card}>
         <Text style={styles.sectionTitle}>Elevation</Text>

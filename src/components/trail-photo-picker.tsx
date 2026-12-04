@@ -14,10 +14,19 @@ type Props = {
   /** Where photos without GPS of their own go (the end of the recording). */
   fallback: Spot | null;
   disabled?: boolean;
+  /** False to only pick the cover (e.g. a shared trail, whose photos are already uploaded). */
+  canAddRemove?: boolean;
 };
 
 /** A trail's photos: tap one to make it the cover, × to drop it, or add more. */
-export function TrailPhotoPicker({ photos, coverId, onChange, fallback, disabled = false }: Props) {
+export function TrailPhotoPicker({
+  photos,
+  coverId,
+  onChange,
+  fallback,
+  disabled = false,
+  canAddRemove = true,
+}: Props) {
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const cover = photos.find((p) => p.id === coverId) ?? photos[0];
@@ -62,15 +71,17 @@ export function TrailPhotoPicker({ photos, coverId, onChange, fallback, disabled
                     </View>
                   )}
                 </Pressable>
-                <Pressable
-                  onPress={() => remove(p)}
-                  disabled={disabled}
-                  style={styles.remove}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Remove photo ${i + 1}`}
-                  hitSlop={8}>
-                  <Text style={styles.removeText}>×</Text>
-                </Pressable>
+                {canAddRemove && (
+                  <Pressable
+                    onPress={() => remove(p)}
+                    disabled={disabled}
+                    style={styles.remove}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Remove photo ${i + 1}`}
+                    hitSlop={8}>
+                    <Text style={styles.removeText}>×</Text>
+                  </Pressable>
+                )}
               </View>
             );
           })}
@@ -78,22 +89,24 @@ export function TrailPhotoPicker({ photos, coverId, onChange, fallback, disabled
       )}
       {photos.length > 1 && <Text style={styles.hint}>Tap a photo to make it the cover shown on the map.</Text>}
       {error && <Text style={styles.error}>{error}</Text>}
-      <View style={styles.row}>
-        <Pressable
-          style={[styles.button, blocked && styles.disabled]}
-          disabled={blocked}
-          onPress={() => add('camera')}
-          accessibilityRole="button">
-          <Text style={styles.buttonText}>📷 Take photo</Text>
-        </Pressable>
-        <Pressable
-          style={[styles.button, blocked && styles.disabled]}
-          disabled={blocked}
-          onPress={() => add('library')}
-          accessibilityRole="button">
-          {adding ? <ActivityIndicator color={COLORS.forest} /> : <Text style={styles.buttonText}>🖼 Choose photos</Text>}
-        </Pressable>
-      </View>
+      {canAddRemove && (
+        <View style={styles.row}>
+          <Pressable
+            style={[styles.button, blocked && styles.disabled]}
+            disabled={blocked}
+            onPress={() => add('camera')}
+            accessibilityRole="button">
+            <Text style={styles.buttonText}>📷 Take photo</Text>
+          </Pressable>
+          <Pressable
+            style={[styles.button, blocked && styles.disabled]}
+            disabled={blocked}
+            onPress={() => add('library')}
+            accessibilityRole="button">
+            {adding ? <ActivityIndicator color={COLORS.forest} /> : <Text style={styles.buttonText}>🖼 Choose photos</Text>}
+          </Pressable>
+        </View>
+      )}
     </View>
   );
 }
