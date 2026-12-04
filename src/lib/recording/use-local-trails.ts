@@ -3,6 +3,8 @@ import { useCallback, useState } from 'react';
 
 import { toLineString } from '@/lib/geo';
 
+import { coverOf } from './trail-photos';
+
 import { trackStore } from './store';
 import type { LocalTrailSummary } from './types';
 
@@ -43,6 +45,7 @@ export function useLocalTrailLines() {
                 difficulty: t!.difficulty,
                 distanceM: t!.stats.distanceM,
                 gainM: t!.stats.elevationGainM,
+                coverUri: coverOf(t!.photos, t!.coverPhotoId)?.uri ?? null,
               },
               geometry: toLineString(t!.points),
             })),

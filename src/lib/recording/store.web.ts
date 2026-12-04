@@ -1,11 +1,12 @@
 import { filterNewPoints, type TrackPoint } from '@/lib/geo';
 
-import type { LocalTrail, LocalTrailSummary, TrackStore } from './types';
+import type { LocalTrail, LocalTrailSummary, TrackStore, TrailPhoto } from './types';
 
 // The browser only records while the page is open, so localStorage is plenty.
 const KEYS = {
   activePoints: 'trailledger.activePoints',
   activeStartedAt: 'trailledger.activeStartedAt',
+  activePhotos: 'trailledger.activePhotos',
   trails: 'trailledger.trails',
 };
 
@@ -48,10 +49,19 @@ export const trackStore: TrackStore = {
     write(KEYS.activeStartedAt, startedAt);
   },
 
+  async getActivePhotos() {
+    return read<TrailPhoto[]>(KEYS.activePhotos, []);
+  },
+
+  async setActivePhotos(photos) {
+    write(KEYS.activePhotos, photos);
+  },
+
   async clearActive() {
     try {
       localStorage.removeItem(KEYS.activePoints);
       localStorage.removeItem(KEYS.activeStartedAt);
+      localStorage.removeItem(KEYS.activePhotos);
     } catch {
       // Storage unavailable (private mode); nothing to clear.
     }

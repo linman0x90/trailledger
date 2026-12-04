@@ -94,6 +94,9 @@ export type CommunityTrail = {
   is_public: boolean;
   /** In one of its groups (or its creator): can see and add notes, photos and work. */
   viewer_is_member: boolean;
+  cover_photo_id: string | null;
+  /** The cover photo's file (sign it with signPhotoUrls). */
+  cover_photo_path: string | null;
   points: TrackPoint[];
 };
 
@@ -167,7 +170,9 @@ export async function setThanks(kind: FeedKind, targetId: string, give: boolean)
 export async function fetchSharedTrailLines(): Promise<GeoJSON.FeatureCollection<GeoJSON.LineString>> {
   const { data, error } = await supabase
     .from('trails')
-    .select('id, name, status, difficulty, distance_m, elevation_gain_m, path');
+    .select(
+      'id, name, status, difficulty, distance_m, elevation_gain_m, path, cover:photos!trails_cover_photo_id_fkey(storage_path)',
+    );
   if (error) throw error;
   type Row = {
     id: string;
@@ -177,10 +182,12 @@ export async function fetchSharedTrailLines(): Promise<GeoJSON.FeatureCollection
     distance_m: number;
     elevation_gain_m: number;
     path: GeoJSON.LineString;
+    // One photo (or none); typed loosely by the client, so a list is handled too.
+    cover: { storage_path: string } | { storage_path: string }[] | null;
   };
   return {
     type: 'FeatureCollection',
-    features: (data as Row[]).map((t) => ({
+    features: (data as unknown as Row[]).map((t) => ({
       type: 'Feature',
       id: t.id,
       // What the map's trail card shows (see TrailFeatureProps).
@@ -192,6 +199,7 @@ export async function fetchSharedTrailLines(): Promise<GeoJSON.FeatureCollection
         difficulty: t.difficulty,
         distanceM: t.distance_m,
         gainM: t.elevation_gain_m,
+        coverPath: (Array.isArray(t.cover) ? t.cover[0] : t.cover)?.storage_path ?? null,
       },
       geometry: t.path,
     })),
@@ -277,8 +285,60 @@ export async function shareTrail(original: LocalTrail, groupIds: string[]): Prom
   });
   if (error && error.code !== '23505') throw error;
   await setTrailGroups(trail.id, groupIds, []);
+  await shareRecordingPhotos(trail);
   await trackStore.saveLocalTrail({ ...trail, syncStatus: 'synced', remoteId: trail.id });
   return trail.id;
+}
+
+/**
+ * Uploads the photos taken while recording a shared trail and sets its cover.
+ * Each photo keeps its local id, so a retry skips the ones already up.
+ */
+async function shareRecordingPhotos(trail: LocalTrail) {
+  const photos = trail.photos ?? [];
+  if (!photos.length) return;
+  const { data } = await supabase.auth.getSession();
+  const userId = data.session?.user.id;
+  if (!userId) throw new Error('Sign in to share photos.');
+
+  for (const photo of photos) {
+    const storagePath = `${userId}/${photo.id}.jpg`;
+    const bytes = await (await fetch(photo.uri)).arrayBuffer();
+    const upload = await supabase.storage
+      .from(PHOTO_BUCKET)
+      .upload(storagePath, bytes, { contentType: 'image/jpeg', upsert: false });
+    // Already uploaded by an earlier try.
+    const exists = upload.error && /exists|duplicate/i.test(upload.error.message);
+    if (upload.error && !exists) throw upload.error;
+
+    const { error } = await supabase.from('photos').insert({
+      id: photo.id,
+      storage_path: storagePath,
+      trail_id: trail.id,
+      from_recording: true,
+      location: toPointZEwkt(photo),
+      location_source: photo.locationSource,
+      taken_at: new Date(photo.takenAt).toISOString(),
+      width: photo.width || null,
+      height: photo.height || null,
+    });
+    if (error && error.code !== '23505') throw error;
+  }
+
+  const cover = photos.find((p) => p.id === trail.coverPhotoId) ?? photos[0];
+  const { error } = await supabase.from('trails').update({ cover_photo_id: cover.id }).eq('id', trail.id);
+  if (error) throw error;
+}
+
+/** Makes one of a shared trail's photos its cover (creator or moderator). */
+export async function setTrailCover(trailId: string, photoId: string) {
+  const { data, error } = await supabase
+    .from('trails')
+    .update({ cover_photo_id: photoId })
+    .eq('id', trailId)
+    .select('id');
+  if (error) throw error;
+  if (!data?.length) throw new Error('Only the person who shared this trail, or a moderator, can change its cover.');
 }
 
 /** Web address of a shared trail. Only members of its groups can open it. */

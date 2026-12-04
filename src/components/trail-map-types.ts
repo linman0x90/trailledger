@@ -36,6 +36,10 @@ export type TrailFeatureProps = {
   difficulty?: 'easy' | 'moderate' | 'hard' | null;
   distanceM?: number;
   gainM?: number;
+  /** Shared trails: the cover photo's file in storage. */
+  coverPath?: string | null;
+  /** Device trails: the cover photo on this device. */
+  coverUri?: string | null;
 };
 
 export type MarkerProps = { kind: 'note' | 'photo'; note_kind: string | null; resolved: boolean };
@@ -54,6 +58,8 @@ export function trailFromFeature(feature: GeoJSON.Feature | undefined): TrailFea
     difficulty: ['easy', 'moderate', 'hard'].includes(props.difficulty) ? props.difficulty : null,
     distanceM: num(props.distanceM),
     gainM: num(props.gainM),
+    coverPath: typeof props.coverPath === 'string' && props.coverPath ? props.coverPath : null,
+    coverUri: typeof props.coverUri === 'string' && props.coverUri ? props.coverUri : null,
   };
 }
 

@@ -16,13 +16,15 @@ import {
 import { DifficultyPicker } from '@/components/difficulty-picker';
 import { ElevationProfile } from '@/components/elevation-profile';
 import { StatRow } from '@/components/stat-row';
+import { TrailPhotoPicker } from '@/components/trail-photo-picker';
 import { COLORS } from '@/constants/colors';
 import { confirm } from '@/lib/confirm';
 import { ELEVATION_SOURCE_LABEL, terrainCorrectedPoints } from '@/lib/elevation';
 import { formatDistance, formatDuration, formatElevation, trackStats, type TrackPoint } from '@/lib/geo';
 import { stopRecording } from '@/lib/recording/recorder';
 import { trackStore } from '@/lib/recording/store';
-import type { Difficulty, LocalTrail } from '@/lib/recording/types';
+import { deleteTrailPhotos } from '@/lib/recording/trail-photos';
+import type { Difficulty, LocalTrail, TrailPhoto } from '@/lib/recording/types';
 import { GroupPicker } from '@/components/group-picker';
 import { useAuth } from '@/lib/auth';
 import { shareTrail } from '@/lib/community';
@@ -36,6 +38,8 @@ export default function SaveTrailScreen() {
   const [difficulty, setDifficulty] = useState<Difficulty | null>(null);
   const [description, setDescription] = useState('');
   const [saving, setSaving] = useState(false);
+  const [photos, setPhotos] = useState<TrailPhoto[]>([]);
+  const [coverId, setCoverId] = useState<string | null>(null);
   const { userId } = useAuth();
   const myGroups = useMyGroups();
   const [pickedGroups, setPickedGroups] = useState<string[] | null>(null);
@@ -47,10 +51,16 @@ export default function SaveTrailScreen() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([trackStore.getActivePoints(), trackStore.getActiveStartedAt()]).then(async ([p, s]) => {
+    Promise.all([
+      trackStore.getActivePoints(),
+      trackStore.getActiveStartedAt(),
+      trackStore.getActivePhotos(),
+    ]).then(async ([p, s, taken]) => {
       if (cancelled) return;
       setPoints(p);
       setStartedAt(s);
+      setPhotos(taken);
+      setCoverId(taken[0]?.id ?? null);
       const corrected = p.length >= 2 ? await terrainCorrectedPoints(p) : null;
       if (!cancelled) setTerrain(corrected);
     });
@@ -67,6 +77,16 @@ export default function SaveTrailScreen() {
 
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
+  const changePhotos = (next: TrailPhoto[], cover: string | null) => {
+    // A photo taken off the list is gone for good.
+    deleteTrailPhotos(photos.filter((p) => !next.some((kept) => kept.id === p.id)));
+    setPhotos(next);
+    setCoverId(cover);
+    // Keep them with the recording, so they survive leaving this screen before saving.
+    trackStore.setActivePhotos(next).catch(() => undefined);
+  };
+  const lastPoint = points?.at(-1);
+
   const save = async () => {
     if (!points || !canSave) return;
     setSaving(true);
@@ -82,6 +102,8 @@ export default function SaveTrailScreen() {
       syncStatus: 'pending',
       remoteId: null,
       elevationSource: terrain ? 'dem' : 'gps',
+      photos,
+      coverPhotoId: photos.length ? (photos.find((p) => p.id === coverId) ?? photos[0]).id : null,
     };
     // Always keep a copy on the device first, so nothing is lost if sharing fails out on the trail.
     await trackStore.saveLocalTrail(trail);
@@ -105,6 +127,7 @@ export default function SaveTrailScreen() {
     const ok = await confirm('Discard this recording?', 'The track will be deleted from this device.', 'Discard');
     if (!ok) return;
     await stopRecording();
+    deleteTrailPhotos(photos);
     await trackStore.clearActive();
     leave();
   };
@@ -164,6 +187,15 @@ export default function SaveTrailScreen() {
 
             <Text style={styles.label}>Difficulty</Text>
             <DifficultyPicker value={difficulty} onChange={setDifficulty} />
+
+            <Text style={styles.label}>Photos</Text>
+            <TrailPhotoPicker
+              photos={photos}
+              coverId={coverId}
+              onChange={changePhotos}
+              fallback={lastPoint ? { lat: lastPoint.lat, lon: lastPoint.lon, ele: lastPoint.ele } : null}
+              disabled={saving}
+            />
 
             <Text style={styles.label}>Description (optional)</Text>
             <TextInput

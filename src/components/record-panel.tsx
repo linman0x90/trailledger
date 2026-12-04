@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -17,7 +18,7 @@ type Props = {
 
 /** Bottom panel on the map: a Record button, or live stats + Finish while recording. */
 export function RecordPanel({ recorder, onFinish }: Props) {
-  const { status, stats, startedAt, background, error, points } = recorder;
+  const { status, stats, startedAt, background, error, points, photos, addingPhoto } = recorder;
   const now = useNow(status === 'recording');
 
   if (status === 'loading') return null;
@@ -80,6 +81,31 @@ export function RecordPanel({ recorder, onFinish }: Props) {
       />
       {error && <Text style={styles.error}>{error}</Text>}
 
+      <View style={styles.photoRow}>
+        {photos.length > 0 && (
+          <View style={styles.photoCount} accessibilityLabel={`${photos.length} ${photos.length === 1 ? 'photo' : 'photos'}`}>
+            <Image source={{ uri: photos.at(-1)!.uri }} style={styles.lastPhoto} contentFit="cover" />
+            <Text style={styles.photoCountText}>{photos.length}</Text>
+          </View>
+        )}
+        <Pressable
+          style={[styles.photoButton, addingPhoto && styles.disabled]}
+          disabled={addingPhoto}
+          onPress={() => recorder.addPhotos('camera')}
+          accessibilityRole="button"
+          accessibilityLabel="Take a photo">
+          <Text style={styles.photoButtonText}>📷 Camera</Text>
+        </Pressable>
+        <Pressable
+          style={[styles.photoButton, addingPhoto && styles.disabled]}
+          disabled={addingPhoto}
+          onPress={() => recorder.addPhotos('library')}
+          accessibilityRole="button"
+          accessibilityLabel="Choose photos">
+          {addingPhoto ? <ActivityIndicator color={COLORS.forest} /> : <Text style={styles.photoButtonText}>🖼 Choose</Text>}
+        </Pressable>
+      </View>
+
       <View style={styles.actions}>
         {status === 'interrupted' && (
           <Pressable style={[styles.button, styles.secondary]} onPress={recorder.start}>
@@ -135,6 +161,36 @@ const styles = StyleSheet.create({
   interrupted: { color: COLORS.muted, fontWeight: '700' },
   hint: { color: COLORS.muted, fontSize: 12 },
   actions: { flexDirection: 'row', gap: 10 },
+  photoRow: { flexDirection: 'row', gap: 10, alignItems: 'center' },
+  photoButton: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 10,
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  photoButtonText: { color: COLORS.forest, fontWeight: '700', fontSize: 15 },
+  photoCount: { width: 42, height: 42 },
+  lastPhoto: { width: 42, height: 42, borderRadius: 8, backgroundColor: '#eee' },
+  photoCountText: {
+    position: 'absolute',
+    right: -6,
+    top: -6,
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    paddingHorizontal: 4,
+    overflow: 'hidden',
+    backgroundColor: COLORS.forest,
+    color: '#fff',
+    fontSize: 11,
+    fontWeight: '800',
+    textAlign: 'center',
+    lineHeight: 20,
+  },
+  disabled: { opacity: 0.45 },
   button: { flex: 1, paddingVertical: 12, borderRadius: 10, alignItems: 'center' },
   primary: { backgroundColor: COLORS.forest },
   primaryText: { color: '#fff', fontWeight: '700', fontSize: 16 },

@@ -1,7 +1,9 @@
+import { Image } from 'expo-image';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { COLORS } from '@/constants/colors';
-import { TRAIL_STATUS_LABEL } from '@/lib/community';
+import { signPhotoUrls, TRAIL_STATUS_LABEL } from '@/lib/community';
 import { formatDistance, formatElevation } from '@/lib/geo';
 
 import { DIFFICULTY_LABEL } from './difficulty-picker';
@@ -23,9 +25,19 @@ export function TrailPeek({
     trail.difficulty ? DIFFICULTY_LABEL[trail.difficulty] : null,
   ].filter(Boolean);
   const warning = trail.status && trail.status !== 'open' ? trail.status : null;
+  const cover = useCoverUrl(trail);
 
   return (
     <View style={styles.card} accessibilityRole="summary" accessibilityLabel={`Trail: ${trail.name ?? 'Untitled'}`}>
+      {cover && (
+        <Image
+          source={{ uri: cover.uri, cacheKey: cover.cacheKey }}
+          style={styles.cover}
+          contentFit="cover"
+          transition={150}
+          accessibilityLabel="Trail photo"
+        />
+      )}
       <View style={styles.header}>
         <Text style={styles.name} numberOfLines={2}>
           {trail.name || 'Untitled trail'}
@@ -48,6 +60,31 @@ export function TrailPeek({
   );
 }
 
+/** The trail's cover photo: on this device, or a signed address for a shared trail's. */
+function useCoverUrl(trail: TrailFeatureProps) {
+  const [signed, setSigned] = useState<{ path: string; url: string } | null>(null);
+  const path = trail.coverUri ? null : trail.coverPath;
+
+  useEffect(() => {
+    if (!path) return;
+    let cancelled = false;
+    signPhotoUrls([path])
+      .then((urls) => {
+        const url = urls.get(path);
+        if (url && !cancelled) setSigned({ path, url });
+      })
+      // No signal: the card just shows without its photo.
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [path]);
+
+  if (trail.coverUri) return { uri: trail.coverUri, cacheKey: undefined };
+  if (path && signed?.path === path) return { uri: signed.url, cacheKey: path };
+  return null;
+}
+
 const styles = StyleSheet.create({
   card: {
     backgroundColor: COLORS.card,
@@ -61,7 +98,9 @@ const styles = StyleSheet.create({
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 3 },
     elevation: 4,
+    overflow: 'hidden',
   },
+  cover: { height: 150, marginHorizontal: -14, marginTop: -14, marginBottom: 4, backgroundColor: '#eee' },
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   name: { flex: 1, fontSize: 18, fontWeight: '700', color: COLORS.ink },
   close: { paddingHorizontal: 4 },

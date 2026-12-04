@@ -2,7 +2,8 @@ import * as SQLite from 'expo-sqlite';
 
 import { filterNewPoints, type TrackPoint } from '@/lib/geo';
 
-import type { LocalTrail, LocalTrailSummary, TrackStore } from './types';
+import { deletePhotoFile } from './photo-files';
+import type { LocalTrail, LocalTrailSummary, TrackStore, TrailPhoto } from './types';
 
 let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
 
@@ -32,6 +33,10 @@ function getDb() {
         remote_id TEXT
       );
     `);
+    // Columns added after the first release.
+    const columns = await db.getAllAsync<{ name: string }>('PRAGMA table_info(local_trails)');
+    const has = (name: string) => columns.some((c) => c.name === name);
+    if (!has('extra')) await db.execAsync('ALTER TABLE local_trails ADD COLUMN extra TEXT');
     return db;
   })();
   return dbPromise;
@@ -52,10 +57,17 @@ type TrailRow = {
   created_at: number;
   sync_status: LocalTrail['syncStatus'];
   remote_id: string | null;
+  /** JSON of the fields below that have no column of their own. */
+  extra: string | null;
 };
 
+/** Kept in the `extra` column. */
+type Extra = Pick<LocalTrail, 'elevationSource' | 'photos' | 'coverPhotoId'>;
+
 function rowToSummary(row: TrailRow): LocalTrailSummary {
+  const extra: Extra = row.extra ? JSON.parse(row.extra) : {};
   return {
+    ...extra,
     id: row.id,
     name: row.name,
     difficulty: row.difficulty,
@@ -115,17 +127,33 @@ export const trackStore: TrackStore = {
     );
   },
 
+  async getActivePhotos() {
+    const db = await getDb();
+    const row = await db.getFirstAsync<{ value: string }>("SELECT value FROM meta WHERE key = 'active_photos'");
+    return row ? (JSON.parse(row.value) as TrailPhoto[]) : [];
+  },
+
+  async setActivePhotos(photos) {
+    const db = await getDb();
+    await db.runAsync(
+      "INSERT INTO meta (key, value) VALUES ('active_photos', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      JSON.stringify(photos),
+    );
+  },
+
   async clearActive() {
     const db = await getDb();
-    await db.execAsync("DELETE FROM active_points; DELETE FROM meta WHERE key = 'active_started_at';");
+    await db.execAsync(
+      "DELETE FROM active_points; DELETE FROM meta WHERE key IN ('active_started_at', 'active_photos');",
+    );
   },
 
   async saveLocalTrail(trail) {
     const db = await getDb();
     await db.runAsync(
       `INSERT OR REPLACE INTO local_trails
-         (id, name, difficulty, description, points, stats, recorded_at, created_at, sync_status, remote_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (id, name, difficulty, description, points, stats, recorded_at, created_at, sync_status, remote_id, extra)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       trail.id,
       trail.name,
       trail.difficulty,
@@ -136,13 +164,18 @@ export const trackStore: TrackStore = {
       trail.createdAt,
       trail.syncStatus,
       trail.remoteId,
+      JSON.stringify({
+        elevationSource: trail.elevationSource,
+        photos: trail.photos,
+        coverPhotoId: trail.coverPhotoId,
+      } satisfies Extra),
     );
   },
 
   async listLocalTrails() {
     const db = await getDb();
     const rows = await db.getAllAsync<TrailRow>(
-      `SELECT id, name, difficulty, description, stats, recorded_at, created_at, sync_status, remote_id
+      `SELECT id, name, difficulty, description, stats, recorded_at, created_at, sync_status, remote_id, extra
        FROM local_trails ORDER BY recorded_at DESC`,
     );
     return rows.map(rowToSummary);
@@ -156,6 +189,9 @@ export const trackStore: TrackStore = {
 
   async deleteLocalTrail(id) {
     const db = await getDb();
+    const row = await db.getFirstAsync<Pick<TrailRow, 'extra'>>('SELECT extra FROM local_trails WHERE id = ?', id);
     await db.runAsync('DELETE FROM local_trails WHERE id = ?', id);
+    const extra: Extra = row?.extra ? JSON.parse(row.extra) : {};
+    for (const photo of extra.photos ?? []) deletePhotoFile(photo.uri);
   },
 };

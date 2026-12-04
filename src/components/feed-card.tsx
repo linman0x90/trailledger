@@ -89,7 +89,7 @@ export function FeedCard({ item, now, viewerId, onThanks, hideTrail = false }: P
   const photos: FeedPhoto[] =
     item.kind === 'photo' && item.details.storage_path
       ? [{ storage_path: item.details.storage_path, width: item.details.width ?? null, height: item.details.height ?? null, url: item.details.url }]
-      : item.kind === 'note' || item.kind === 'maintenance'
+      : item.kind === 'note' || item.kind === 'maintenance' || item.kind === 'trail'
         ? (item.details.photos ?? [])
         : [];
   const resolved = item.kind === 'note' && item.details.resolved;
