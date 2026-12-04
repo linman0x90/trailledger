@@ -5,8 +5,8 @@ import { supabase } from './supabase';
 
 const LIST_PAGE = 1000;
 
-/** Every photo file the person uploaded. They all live in a folder named after them. */
-async function listMyPhotoFiles(userId: string): Promise<string[]> {
+/** Every photo file a person uploaded. They all live in a folder named after them. */
+export async function listPhotoFiles(userId: string): Promise<string[]> {
   const paths: string[] = [];
   for (let offset = 0; ; offset += LIST_PAGE) {
     const { data, error } = await supabase.storage.from(PHOTO_BUCKET).list(userId, { limit: LIST_PAGE, offset });
@@ -25,7 +25,7 @@ async function listMyPhotoFiles(userId: string): Promise<string[]> {
  * Trails recorded on this device stay on this device.
  */
 export async function deleteMyAccount(userId: string, keepSharedTrails: boolean) {
-  const files = await listMyPhotoFiles(userId);
+  const files = await listPhotoFiles(userId);
   for (let i = 0; i < files.length; i += LIST_PAGE) {
     const { error } = await supabase.storage.from(PHOTO_BUCKET).remove(files.slice(i, i + LIST_PAGE));
     if (error) throw error;

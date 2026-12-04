@@ -31,7 +31,7 @@ import { errorMessage } from '@/lib/error-message';
 export default function GroupScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { ready, userId } = useAuth();
+  const { ready, userId, isAdmin } = useAuth();
 
   const loadGroup = useCallback(() => (userId ? fetchGroup(id) : Promise.resolve(null)), [id, userId]);
   const groupQuery = useLoader(loadGroup);
@@ -77,7 +77,8 @@ export default function GroupScreen() {
   }
 
   const member = isMember(group);
-  const owner = isOwner(group);
+  // Site admins can run any group as if they owned it.
+  const owner = isOwner(group) || isAdmin;
   const members = membersQuery.data ?? [];
   const requests = members.filter((m) => m.status === 'pending');
   const approved = members.filter((m) => m.status === 'approved');
@@ -185,7 +186,13 @@ export default function GroupScreen() {
             <Text style={styles.muted}>
               {group.member_count} {group.member_count === 1 ? 'member' : 'members'}
               {member ? ` · ${group.trail_count} ${group.trail_count === 1 ? 'trail' : 'trails'}` : ''}
-              {owner ? ' · You’re an owner' : member ? ' · You’re a member' : ''}
+              {isOwner(group)
+                ? ' · You’re an owner'
+                : isAdmin
+                  ? ' · You manage it as site admin'
+                  : member
+                    ? ' · You’re a member'
+                    : ''}
             </Text>
           </>
         )}
@@ -283,7 +290,7 @@ export default function GroupScreen() {
         </View>
       )}
 
-      {member && (
+      {(member || isAdmin) && (
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>Members</Text>
           {approved.map((m) => {

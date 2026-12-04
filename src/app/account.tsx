@@ -230,7 +230,7 @@ function StartingCountyLink() {
 
 function SignedIn() {
   const router = useRouter();
-  const { profile, session, signOut, updateDisplayName } = useAuth();
+  const { profile, session, isAdmin, signOut, updateDisplayName } = useAuth();
   const [name, setName] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -293,6 +293,16 @@ function SignedIn() {
         </Pressable>
         {message && <Text style={styles.fine}>{message}</Text>}
       </View>
+
+      {isAdmin && (
+        <Pressable onPress={() => router.push('/admin')} style={[styles.card, styles.linkCard]} accessibilityRole="link">
+          <View style={styles.flex}>
+            <Text style={styles.label}>Site admin</Text>
+            <Text style={styles.fine}>People and roles, groups, trails and photos</Text>
+          </View>
+          <Text style={styles.linkText}>›</Text>
+        </Pressable>
+      )}
 
       <Pressable onPress={() => router.push('/groups')} style={[styles.card, styles.linkCard]} accessibilityRole="link">
         <Text style={styles.label}>Your groups</Text>

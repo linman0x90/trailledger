@@ -18,6 +18,8 @@ type AuthState = {
   userId: string | null;
   profile: Profile | null;
   isModerator: boolean;
+  /** Site admin: manages people, roles, groups, trails and photos. */
+  isAdmin: boolean;
   signInWithGoogle: () => Promise<boolean>;
   signOut: () => Promise<void>;
   updateDisplayName: (name: string) => Promise<void>;
@@ -92,6 +94,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       userId,
       profile,
       isModerator: profile?.role === 'moderator' || profile?.role === 'admin',
+      isAdmin: profile?.role === 'admin',
       signInWithGoogle,
       signOut,
       updateDisplayName,

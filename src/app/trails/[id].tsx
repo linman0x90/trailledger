@@ -1,12 +1,13 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { DIFFICULTY_LABEL } from '@/components/difficulty-picker';
 import { ElevationProfile } from '@/components/elevation-profile';
 import { ElevationSource } from '@/components/elevation-source';
 import { GroupPicker } from '@/components/group-picker';
 import { OfflineSaveButton } from '@/components/offline-save-button';
+import { confirmMakePublic, PUBLIC_HINT, PublicTrailSwitch } from '@/components/public-trail-switch';
 import { TrailDetailsForm, type TrailDetails } from '@/components/trail-details-form';
 import { StatRow } from '@/components/stat-row';
 import { TrailMap } from '@/components/trail-map';
@@ -16,6 +17,7 @@ import { useAuth } from '@/lib/auth';
 import {
   correctCommunityTrailElevation,
   setTrailCover,
+  setTrailPublic,
   shareTrail,
   trailLink,
   updateCommunityTrail,
@@ -40,6 +42,7 @@ export default function TrailDetailScreen() {
   const [editNote, setEditNote] = useState<string | null>(null);
   const [shareError, setShareError] = useState<string | null>(null);
   const [photoNote, setPhotoNote] = useState<string | null>(null);
+  const [makePublic, setMakePublic] = useState(false);
   const myGroups = useMyGroups();
   const [pickedGroups, setPickedGroups] = useState<string[] | null>(null);
   const groupIds = defaultGroupSelection(pickedGroups, myGroups.data);
@@ -76,10 +79,12 @@ export default function TrailDetailScreen() {
       router.push('/account');
       return;
     }
+    if (makePublic && !(await confirmMakePublic(trail.name))) return;
     setSharing(true);
     setShareError(null);
     try {
       await shareTrail(trail, groupIds);
+      if (makePublic) await setTrailPublic(trail.id, true);
       setTrail({ ...trail, syncStatus: 'synced', remoteId: trail.id });
     } catch (e) {
       setShareError(errorMessage(e));
@@ -244,6 +249,7 @@ export default function TrailDetailScreen() {
                 <Text style={styles.secondaryText}>Share link</Text>
               </Pressable>
             </View>
+            {userId && <PublicTrailSwitch trailId={trail.remoteId ?? trail.id} trailName={trail.name} />}
           </>
         ) : (
           <>
@@ -258,6 +264,20 @@ export default function TrailDetailScreen() {
                 selected={groupIds}
                 onChange={setPickedGroups}
               />
+            )}
+            {userId && (
+              <View style={styles.publicRow}>
+                <View style={styles.flex}>
+                  <Text style={styles.detail}>Also make it public</Text>
+                  <Text style={styles.muted}>{PUBLIC_HINT}</Text>
+                </View>
+                <Switch
+                  value={makePublic}
+                  onValueChange={setMakePublic}
+                  trackColor={{ true: COLORS.forest }}
+                  accessibilityLabel="Also make it public"
+                />
+              </View>
             )}
             {shareFailed === '1' && !shareError && (
               <Text style={styles.error}>Sharing didn’t go through (no connection?). Try again when you’re online.</Text>
@@ -302,6 +322,8 @@ const styles = StyleSheet.create({
   card: { backgroundColor: COLORS.card, borderRadius: 14, padding: 16, gap: 6, borderWidth: 1, borderColor: COLORS.border },
   sectionTitle: { fontWeight: '700', color: COLORS.ink, marginBottom: 4 },
   detail: { color: COLORS.ink },
+  flex: { flex: 1 },
+  publicRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 8 },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 },
   link: { color: COLORS.forest, fontWeight: '700' },
   detailLabel: { color: COLORS.muted },

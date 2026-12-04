@@ -261,6 +261,13 @@ export async function setTrailPublic(id: string, isPublic: boolean) {
   if (!data?.length) throw new Error('Only the person who shared this trail, or a moderator, can change who sees it.');
 }
 
+/** Whether a shared trail is public, or null if it can't be read (offline, or not visible). */
+export async function fetchTrailIsPublic(id: string): Promise<boolean | null> {
+  const { data, error } = await supabase.from('trails').select('is_public').eq('id', id).maybeSingle();
+  if (error || !data) return null;
+  return (data as { is_public: boolean }).is_public;
+}
+
 export async function deleteCommunityTrail(id: string) {
   const { error } = await supabase.from('trails').delete().eq('id', id);
   if (error) throw error;

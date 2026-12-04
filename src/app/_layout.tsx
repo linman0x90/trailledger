@@ -31,6 +31,7 @@ export default function RootLayout() {
         <Stack.Screen name="offline" options={{ title: 'Offline maps' }} />
         <Stack.Screen name="county" options={{ title: 'Starting county' }} />
         <Stack.Screen name="delete-account" options={{ title: 'Delete account' }} />
+        <Stack.Screen name="admin" options={{ title: 'Site admin' }} />
         <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
         <Stack.Screen name="record/save" options={{ title: 'Save trail', presentation: 'modal' }} />
         <Stack.Screen name="trails/index" options={{ title: 'My trails' }} />

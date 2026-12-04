@@ -1,14 +1,35 @@
 import { useRouter } from 'expo-router';
+import { useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { DIFFICULTY_LABEL } from '@/components/difficulty-picker';
 import { COLORS } from '@/constants/colors';
+import { errorMessage } from '@/lib/error-message';
 import { formatDistance, formatElevation } from '@/lib/geo';
+import { GPS_FILE_TYPES } from '@/lib/gps-import';
+import { pickGpsFile, setPendingImport } from '@/lib/import-trail';
 import { useLocalTrails } from '@/lib/recording/use-local-trails';
 
 export default function TrailsScreen() {
   const router = useRouter();
   const { trails } = useLocalTrails();
+  const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
+
+  const importFile = async () => {
+    setImporting(true);
+    setImportError(null);
+    try {
+      const trail = await pickGpsFile();
+      if (!trail) return;
+      setPendingImport(trail);
+      router.push({ pathname: '/record/save', params: { imported: '1' } });
+    } catch (e) {
+      setImportError(errorMessage(e));
+    } finally {
+      setImporting(false);
+    }
+  };
 
   if (!trails) {
     return (
@@ -23,10 +44,30 @@ export default function TrailsScreen() {
       data={trails}
       keyExtractor={(t) => t.id}
       contentContainerStyle={styles.list}
+      ListHeaderComponent={
+        <View style={styles.importBlock}>
+          <Pressable
+            style={[styles.importButton, importing && styles.pressed]}
+            onPress={importFile}
+            disabled={importing}
+            accessibilityRole="button">
+            {importing ? (
+              <ActivityIndicator color={COLORS.forest} />
+            ) : (
+              <Text style={styles.importText}>⤓ Import from a GPS file</Text>
+            )}
+          </Pressable>
+          <Text style={styles.date}>{GPS_FILE_TYPES}, from a GPS unit, watch or another app.</Text>
+          {importError && <Text style={styles.error}>{importError}</Text>}
+        </View>
+      }
       ListEmptyComponent={
         <View style={styles.empty}>
           <Text style={styles.emptyTitle}>No trails yet</Text>
-          <Text style={styles.emptyText}>Tap “Record trail” on the map, walk the route, then tap Finish to save it here.</Text>
+          <Text style={styles.emptyText}>
+            Tap “Record trail” on the map, walk the route, then tap Finish to save it here. Or import one from a GPS
+            file.
+          </Text>
         </View>
       }
       renderItem={({ item }) => (
@@ -67,6 +108,18 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
   },
   pressed: { opacity: 0.7 },
+  importBlock: { gap: 4, alignItems: 'center', marginBottom: 4 },
+  importButton: {
+    alignSelf: 'stretch',
+    paddingVertical: 12,
+    borderRadius: 12,
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  importText: { color: COLORS.forest, fontWeight: '700', fontSize: 16 },
+  error: { color: COLORS.record, textAlign: 'center' },
   rowMain: { flex: 1, gap: 3 },
   name: { fontSize: 17, fontWeight: '700', color: COLORS.ink },
   meta: { color: COLORS.ink },

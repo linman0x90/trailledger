@@ -152,6 +152,17 @@ ssh server "cd ~/trailledger/supabase && docker compose exec -T db psql -U supab
 
 Climb, descent and the height range are recomputed by the database when the line changes.
 
+## Site admins
+
+The first person to sign up becomes the site admin. Admins get **Site admin** on the Account page: people and their
+roles (member, moderator, admin), every group (as if they owned it), every shared trail (make it public, delete it)
+and every photo. The site always keeps at least one admin. If you ever need to make someone an admin by hand:
+
+```bash
+ssh server "cd ~/trailledger/supabase && docker compose exec -T db psql -U supabase_admin -d postgres -c \
+  \"update public.profiles p set role = 'admin' from auth.users u where u.id = p.id and u.email = 'someone@example.com'\""
+```
+
 ## Studio (admin dashboard)
 
 Not exposed to the internet. Open an SSH tunnel, then browse to http://localhost:8000:
