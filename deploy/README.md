@@ -1,8 +1,11 @@
 # Deployment
 
 TrailLedger runs on a self-hosted [Supabase](https://supabase.com/docs/guides/self-hosting/docker)
-stack on `the server` (server), published at **https://trailledger.deathgrab.com**
+stack on a home server, published at **https://trailledger.deathgrab.com**
 through a Cloudflare Tunnel. No ports are opened on the router or the server's LAN address.
+
+The commands below reach the server over SSH as `server`; add a `Host server` entry
+with its address to `~/.ssh/config` (or replace `server` with the address).
 
 ```
 internet ─ Cloudflare ─ tunnel ─ cloudflared ─ caddy:80 ─┬─ /auth/v1 /rest/v1 /storage/v1
